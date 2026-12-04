@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Activity,
+  AlertTriangle,
   Battery,
   BatteryCharging,
   Compass,
@@ -50,6 +51,12 @@ const NAV_ITEMS = [
   },
   { href: '/archive', label: 'Archive & Raw Repo', shortLabel: 'Archive', icon: Database },
   { href: '/briefings', label: 'AI Briefings', shortLabel: 'Briefings', icon: Sparkles },
+  {
+    href: '/errors',
+    label: 'System Errors',
+    shortLabel: 'Errors',
+    icon: AlertTriangle,
+  },
   {
     href: '/settings',
     label: 'Pipeline Control',

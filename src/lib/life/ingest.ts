@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyBearerSecret } from '@/lib/env';
+import { recordSystemError } from '@/lib/hub/error-logger';
 import { recordSyncLog } from '@/lib/oura/sync';
 
 export const isoDaySchema = z
@@ -88,6 +89,19 @@ export async function handleIngestFailure(
     recordsProcessed: 0,
     errorMessage: message,
   }).catch(() => undefined);
+
+  try {
+    await recordSystemError({
+      platform: 'henry-bio-os',
+      source: `ingest:${source}:${dataType}`,
+      severity: 'error',
+      message,
+      stackTrace: err instanceof Error ? err.stack ?? null : null,
+      context: { source, dataType, fallbackMessage },
+    });
+  } catch {
+    // Non-blocking error logging
+  }
 
   return NextResponse.json({ error: message }, { status: 500 });
 }

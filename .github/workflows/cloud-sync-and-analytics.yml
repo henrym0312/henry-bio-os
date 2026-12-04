@@ -29,6 +29,29 @@ jobs:
           curl -fsS -m 55 -X POST "$APP_URL/api/cron/sync-external" \
             -H "Authorization: Bearer $API_SECRET"
 
+      - name: Report failure to HenryBioOS error log
+        if: failure()
+        env:
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://bio.henrymilner.uk' }}
+          API_SECRET: ${{ secrets.API_SECRET }}
+        run: |
+          if [ -z "$API_SECRET" ]; then exit 0; fi
+          PAYLOAD=$(jq -n \
+            --arg platform "github-actions" \
+            --arg source "${{ github.workflow }}/${{ github.job }}" \
+            --arg severity "error" \
+            --arg message "GitHub Actions job ${{ github.job }} failed on run #${{ github.run_number }}" \
+            --arg runUrl "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --arg workflow "${{ github.workflow }}" \
+            --arg job "${{ github.job }}" \
+            --arg ref "${{ github.ref }}" \
+            --arg event "${{ github.event_name }}" \
+            '{platform:$platform, source:$source, severity:$severity, message:$message, context:{runUrl:$runUrl, workflow:$workflow, job:$job, ref:$ref, event:$event}}')
+          curl -fsS -m 15 -X POST "$APP_URL/api/ingest/error" \
+            -H "Authorization: Bearer $API_SECRET" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" || true
+
   nightly-analytics:
     if: github.event.schedule == '15 4 * * *' || github.event.inputs.run_analytics == 'true'
     runs-on: ubuntu-latest
@@ -58,3 +81,26 @@ jobs:
             curl -fsS -m 60 -X POST "$APP_URL/api/analytics/briefing" \
               -H "Authorization: Bearer $API_SECRET" || true
           fi
+
+      - name: Report failure to HenryBioOS error log
+        if: failure()
+        env:
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://bio.henrymilner.uk' }}
+          API_SECRET: ${{ secrets.API_SECRET }}
+        run: |
+          if [ -z "$API_SECRET" ]; then exit 0; fi
+          PAYLOAD=$(jq -n \
+            --arg platform "github-actions" \
+            --arg source "${{ github.workflow }}/${{ github.job }}" \
+            --arg severity "error" \
+            --arg message "GitHub Actions job ${{ github.job }} failed on run #${{ github.run_number }}" \
+            --arg runUrl "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --arg workflow "${{ github.workflow }}" \
+            --arg job "${{ github.job }}" \
+            --arg ref "${{ github.ref }}" \
+            --arg event "${{ github.event_name }}" \
+            '{platform:$platform, source:$source, severity:$severity, message:$message, context:{runUrl:$runUrl, workflow:$workflow, job:$job, ref:$ref, event:$event}}')
+          curl -fsS -m 15 -X POST "$APP_URL/api/ingest/error" \
+            -H "Authorization: Bearer $API_SECRET" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" || true

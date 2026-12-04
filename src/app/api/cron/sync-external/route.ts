@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { evaluateAlerts } from '@/lib/analytics/alerts';
 import { verifyHubAuth } from '@/lib/env';
+import { recordSystemError } from '@/lib/hub/error-logger';
 import {
   syncFuelFinder,
   syncGoldPriceAndHistory,
@@ -17,12 +18,42 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
+  const reportCronErr = async (task: string, e: unknown) => {
+    try {
+      await recordSystemError({
+        platform: 'henry-bio-os',
+        source: `cron/sync-external:${task}`,
+        severity: 'error',
+        message: e instanceof Error ? e.message : String(e),
+        stackTrace: e instanceof Error ? e.stack ?? null : null,
+        context: { task },
+      });
+    } catch {
+      // Non-blocking
+    }
+  };
+
   const [weather, gold, fuel, , alerts] = await Promise.all([
-    syncWeatherAndDaily().catch((e) => ({ error: String(e) })),
-    syncGoldPriceAndHistory().catch((e) => ({ error: String(e) })),
-    syncFuelFinder().catch((e) => ({ error: String(e) })),
-    syncOuraRingBatteryToFleet().catch(() => undefined),
-    evaluateAlerts().catch((e) => ({ error: String(e) })),
+    syncWeatherAndDaily().catch(async (e) => {
+      await reportCronErr('weather', e);
+      return { error: String(e) };
+    }),
+    syncGoldPriceAndHistory().catch(async (e) => {
+      await reportCronErr('gold', e);
+      return { error: String(e) };
+    }),
+    syncFuelFinder().catch(async (e) => {
+      await reportCronErr('fuel', e);
+      return { error: String(e) };
+    }),
+    syncOuraRingBatteryToFleet().catch(async (e) => {
+      await reportCronErr('oura-battery', e);
+      return undefined;
+    }),
+    evaluateAlerts().catch(async (e) => {
+      await reportCronErr('alerts', e);
+      return { error: String(e) };
+    }),
   ]);
 
   return NextResponse.json({

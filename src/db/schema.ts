@@ -835,3 +835,31 @@ export const externalWidgetCache = pgTable('external_widget_cache', {
   payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+// ============================================================================
+// H. Centralised System Error Logging & Alerting
+// ============================================================================
+
+export const systemErrorLog = pgTable(
+  'system_error_log',
+  {
+    id: serial('id').primaryKey(),
+    fingerprint: text('fingerprint').notNull().unique(),
+    platform: text('platform').notNull(),
+    source: text('source').notNull(),
+    severity: text('severity').default('error').notNull(),
+    message: text('message').notNull(),
+    stackTrace: text('stack_trace'),
+    contextJson: jsonb('context_json').$type<Record<string, unknown> | null>(),
+    status: text('status').default('open').notNull(),
+    occurrenceCount: integer('occurrence_count').default(1).notNull(),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).defaultNow().notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).defaultNow().notNull(),
+    lastNotifiedAt: timestamp('last_notified_at', { withTimezone: true }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('idx_system_error_log_status_last_seen').on(table.status, table.lastSeenAt),
+    index('idx_system_error_log_platform_source').on(table.platform, table.source),
+  ],
+);
