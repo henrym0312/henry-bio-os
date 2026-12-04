@@ -52,6 +52,17 @@ export function TodayBriefingClient({
   const showEmail = view === 'email' || view === 'morning' || view === 'all';
   const showEvening = view === 'evening' || view === 'all';
 
+  const tomorrowDate = new Date(`${snapshot.londonDay}T12:00:00Z`);
+  tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+  const tomorrowDay = tomorrowDate.toISOString().slice(0, 10);
+
+  const calendarEvents =
+    view === 'evening'
+      ? snapshot.calendar.events.filter((e) => e.start?.slice(0, 10) === tomorrowDay)
+      : view === 'morning'
+        ? snapshot.calendar.events.filter((e) => e.start?.slice(0, 10) === snapshot.londonDay)
+        : snapshot.calendar.events.filter((e) => (e.start?.slice(0, 10) ?? '') >= snapshot.londonDay);
+
   const dateFormatted = new Date(`${snapshot.londonDay}T12:00:00Z`).toLocaleDateString('en-GB', {
     weekday: 'long',
     day: 'numeric',
@@ -297,7 +308,7 @@ export function TodayBriefingClient({
             </>
           ) : (
             <p className="text-xs text-[#8E8E93]">
-              No email triage snapshot recorded yet. `henry-mac-agent` syncs this automatically each morning.
+              No email triage snapshot recorded yet. Mac agent syncs this automatically each morning.
             </p>
           )}
         </section>
@@ -310,15 +321,17 @@ export function TodayBriefingClient({
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#F5F5F7] flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-[#0A84FF]" />
-                Schedule & Calendar
+                {view === 'evening' ? "Tomorrow's Schedule" : 'Schedule & Calendar'}
               </h2>
               <span className="text-[11px] font-mono text-[#8E8E93]">
-                {snapshot.calendar.scheduledMinsToday} mins booked today
+                {view === 'evening'
+                  ? `${calendarEvents.length} events tomorrow`
+                  : `${snapshot.calendar.scheduledMinsToday} mins booked today`}
               </span>
             </div>
-            {snapshot.calendar.events.length > 0 ? (
+            {calendarEvents.length > 0 ? (
               <div className="space-y-2">
-                {snapshot.calendar.events.slice(0, 8).map((ev, i) => (
+                {calendarEvents.slice(0, 8).map((ev, i) => (
                   <div
                     key={i}
                     className="flex items-center justify-between gap-3 rounded-lg bg-[#1C1C1E]/60 px-3 py-2 text-xs"
@@ -336,7 +349,11 @@ export function TodayBriefingClient({
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-[#8E8E93]">No upcoming events on your calendar snapshot.</p>
+              <p className="text-xs text-[#8E8E93]">
+                {view === 'evening'
+                  ? 'No scheduled events tomorrow.'
+                  : 'No upcoming events on your calendar snapshot.'}
+              </p>
             )}
           </section>
 
