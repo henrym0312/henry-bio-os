@@ -410,13 +410,17 @@ export async function syncFuelFinder(): Promise<{ count: number; updatedAt: stri
       signal: AbortSignal.timeout(12000),
     },
   );
-  if (!tokRes.ok) return null;
+  if (!tokRes.ok) {
+    throw new Error(`Fuel Finder OAuth HTTP ${tokRes.status}`);
+  }
   const tokJson = (await tokRes.json()) as {
     access_token?: string;
     data?: { access_token?: string };
   };
   const token = tokJson.data?.access_token ?? tokJson.access_token;
-  if (!token) return null;
+  if (!token) {
+    throw new Error('Fuel Finder OAuth missing access_token');
+  }
 
   async function fetchAllBatches(baseUrl: string): Promise<Array<Record<string, unknown>>> {
     const out: Array<Record<string, unknown>> = [];
