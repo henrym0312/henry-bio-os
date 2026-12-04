@@ -33,12 +33,12 @@ jobs:
     if: github.event.schedule == '15 4 * * *' || github.event.inputs.run_analytics == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install analytics dependencies
-        run: pip install psycopg[binary] numpy scipy scikit-learn
+        run: pip install psycopg[binary] numpy pandas scipy scikit-learn statsmodels
       - name: Run causal analytics engine against Supabase
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
