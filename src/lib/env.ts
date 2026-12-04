@@ -82,3 +82,35 @@ export function verifyBearerSecret(req: Request): { ok: true } | { ok: false; st
 
   return { ok: true };
 }
+
+/**
+ * Verifies Bearer API_SECRET, Bearer CRON_SECRET (Vercel Cron), or ?secret= query param
+ * (used by iOS Shortcuts & Scriptable widgets).
+ */
+export function verifyHubAuth(req: Request): { ok: true } | { ok: false; status: number; error: string } {
+  const apiSecret = process.env.API_SECRET;
+  const cronSecret = process.env.CRON_SECRET;
+  if (!apiSecret && !cronSecret) {
+    return { ok: false, status: 500, error: 'Server misconfiguration: API_SECRET is not set' };
+  }
+
+  const authHeader = req.headers.get('authorization');
+  if (authHeader?.startsWith('Bearer ')) {
+    const token = authHeader.slice('Bearer '.length).trim();
+    if (token && ((apiSecret && safeEqual(token, apiSecret)) || (cronSecret && safeEqual(token, cronSecret)))) {
+      return { ok: true };
+    }
+  }
+
+  try {
+    const url = new URL(req.url);
+    const querySecret = url.searchParams.get('secret')?.trim();
+    if (querySecret && apiSecret && safeEqual(querySecret, apiSecret)) {
+      return { ok: true };
+    }
+  } catch {
+    // ignore malformed URL
+  }
+
+  return { ok: false, status: 401, error: 'Unauthorised' };
+}

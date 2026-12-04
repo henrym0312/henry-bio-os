@@ -1,6 +1,7 @@
 import {
   bigint,
   boolean,
+  date,
   doublePrecision,
   index,
   integer,
@@ -8,6 +9,7 @@ import {
   pgTable,
   primaryKey,
   serial,
+  smallint,
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
@@ -739,4 +741,97 @@ export const lifeExperiments = pgTable('life_experiments', {
   verdict: text('verdict'),
   resultsJson: jsonb('results_json').$type<Record<string, unknown> | null>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ============================================================================
+// F. Screen Time Telemetry Tables (Mac + iOS Unified Warehouse)
+// ============================================================================
+
+export const stDailySummary = pgTable('st_daily_summary', {
+  day: date('day', { mode: 'string' }).primaryKey(),
+  macS: integer('mac_s').notNull(),
+  iphoneS: integer('iphone_s').notNull(),
+  combinedS: integer('combined_s').notNull(),
+  wallClockS: integer('wall_clock_s').notNull(),
+  overlapS: integer('overlap_s').notNull(),
+  lateNightS: integer('late_night_s').notNull(),
+  deepNightS: integer('deep_night_s').notNull(),
+  deepWorkS: integer('deep_work_s').notNull(),
+  contextSwitches: integer('context_switches').notNull(),
+  microChecks: integer('micro_checks').notNull(),
+  firstActiveAt: timestamp('first_active_at', { withTimezone: true }),
+  lastActiveAt: timestamp('last_active_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const stDailyApps = pgTable(
+  'st_daily_apps',
+  {
+    day: date('day', { mode: 'string' }).notNull(),
+    device: text('device').notNull(),
+    bundleId: text('bundle_id').notNull(),
+    appName: text('app_name').notNull(),
+    category: text('category').notNull(),
+    durationS: integer('duration_s').notNull(),
+    sessions: integer('sessions').notNull(),
+    medianSessionS: integer('median_session_s').notNull(),
+    maxSessionS: integer('max_session_s').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.device, table.bundleId] })],
+);
+
+export const stHourlyActivity = pgTable(
+  'st_hourly_activity',
+  {
+    day: date('day', { mode: 'string' }).notNull(),
+    hour: smallint('hour').notNull(),
+    device: text('device').notNull(),
+    durationS: integer('duration_s').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.hour, table.device] })],
+);
+
+// ============================================================================
+// G. Unified Hub Live-State & External Widget Cache Tables
+// ============================================================================
+
+export const deviceBatteryState = pgTable('device_battery_state', {
+  deviceKey: text('device_key').primaryKey(),
+  label: text('label').notNull(),
+  percent: integer('percent'),
+  isCharging: boolean('is_charging'),
+  powerSource: text('power_source'),
+  extraJson: jsonb('extra_json').$type<Record<string, unknown> | null>(),
+  source: text('source').default('mac_agent').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const remindersLiveSnapshot = pgTable('reminders_live_snapshot', {
+  id: text('id').primaryKey().default('active'),
+  itemsJson: jsonb('items_json').$type<Array<Record<string, unknown>>>().notNull(),
+  countsJson: jsonb('counts_json').$type<Record<string, number>>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const vitaminStock = pgTable('vitamin_stock', {
+  name: text('name').primaryKey(),
+  perDay: integer('per_day').default(1).notNull(),
+  count: integer('count').default(0).notNull(),
+  color: text('color').default('#0A84FF').notNull(),
+  reminderSent: boolean('reminder_sent').default(false).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const financeBalances = pgTable('finance_balances', {
+  accountKey: text('account_key').primaryKey(),
+  category: text('category').notNull(),
+  balanceGbp: doublePrecision('balance_gbp').notNull(),
+  payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const externalWidgetCache = pgTable('external_widget_cache', {
+  cacheKey: text('cache_key').primaryKey(),
+  payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

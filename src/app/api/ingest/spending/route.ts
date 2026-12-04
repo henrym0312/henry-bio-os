@@ -34,7 +34,8 @@ const singleTxSchema = z
     occurredAt: z.string().min(1).optional(),
     occurred_at: z.string().min(1).optional(),
     category: z.string().trim().optional(),
-    source: z.enum(['apple_pay', 'natwest_csv']).optional(),
+    card: z.string().trim().optional(),
+    source: z.enum(['apple_pay', 'natwest_csv', 'zable']).optional(),
   })
   .refine(
     (item) => {
@@ -75,7 +76,7 @@ export async function POST(req: Request) {
     amountGbp: number;
     merchant: string;
     category: SpendCategory;
-    source: 'apple_pay' | 'natwest_csv';
+    source: 'apple_pay' | 'natwest_csv' | 'zable';
     isLateSpend: boolean;
     createdAt: Date;
   }> = [];
@@ -100,7 +101,9 @@ export async function POST(req: Request) {
     }
 
     const day = toLondonDay(occurredAt);
-    const source = item.source ?? (isBatch ? 'natwest_csv' : 'apple_pay');
+    const cardLower = item.card?.toLowerCase() ?? '';
+    const source: 'apple_pay' | 'natwest_csv' | 'zable' =
+      item.source ?? (cardLower.includes('zable') ? 'zable' : isBatch ? 'natwest_csv' : 'apple_pay');
     const normMerchant = item.merchant.trim().toLowerCase().replace(/\s+/g, ' ');
     const explicitCat = item.category?.trim().toLowerCase();
     const category: SpendCategory =
@@ -112,7 +115,7 @@ export async function POST(req: Request) {
     if (!id) {
       if (item.dedupeKey) {
         id = `tx_${sha256Short(item.dedupeKey)}`;
-      } else if (source === 'apple_pay') {
+      } else if (source === 'apple_pay' || source === 'zable') {
         const bucket120s = Math.floor(occurredAt.getTime() / 120_000);
         id = `tx_${sha256Short(`${day}|${bucket120s}|${amountGbp.toFixed(2)}|${normMerchant}`)}`;
       } else {

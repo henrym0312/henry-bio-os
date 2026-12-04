@@ -9,12 +9,14 @@ import {
   Compass,
   Database,
   HeartPulse,
+  Laptop,
   Moon,
   PlusCircle,
   Radio,
   ScatterChart,
   SlidersHorizontal,
   Sparkles,
+  Sun,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -28,10 +30,12 @@ export interface ShellStatusProps {
 }
 
 const NAV_ITEMS = [
+  { href: '/today', label: 'Today Briefing', shortLabel: 'Today', icon: Sun },
   { href: '/', label: 'Command Overview', shortLabel: 'Overview', icon: Activity },
   { href: '/log', label: 'Quick Log', shortLabel: 'Quick Log', icon: PlusCircle },
   { href: '/sleep', label: 'Sleep Lab', shortLabel: 'Sleep', icon: Moon },
   { href: '/cardio', label: 'Cardio & Autonomic', shortLabel: 'Cardio', icon: HeartPulse },
+  { href: '/screen', label: 'Screen Time', shortLabel: 'Screen', icon: Laptop },
   {
     href: '/correlations',
     label: 'Cross-Domain Lab',
@@ -179,7 +183,7 @@ export function AppShell({
               </span>
               <span className="text-white/20">•</span>
               <span className="font-mono tabular-nums">
-                {status.dbReady ? 'Neon PostgreSQL Online' : 'Schema Push Required'}
+                {status.dbReady ? 'Supabase PostgreSQL Online' : 'Schema Push Required'}
               </span>
               {status.lastSyncDataType && (
                 <>

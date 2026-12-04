@@ -1,0 +1,60 @@
+name: Cloud Telemetry Sync & Nightly Causal Analytics
+
+on:
+  schedule:
+    # Refresh external cloud caches (Weather, Gold, UK Fuel, Oura Battery, Bio Alerts) every 30 mins
+    - cron: '*/30 * * * *'
+    # Run causal analytics + Sunday briefing independent of MacBook sleep state
+    - cron: '15 4 * * *'
+  workflow_dispatch:
+    inputs:
+      run_analytics:
+        description: 'Force run nightly Python causal analytics engine'
+        required: false
+        default: 'false'
+
+jobs:
+  sync-external:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger HenryBioOS Cloud External Sync & Alerts
+        env:
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://bio.henrymilner.uk' }}
+          API_SECRET: ${{ secrets.API_SECRET }}
+        run: |
+          if [ -z "$API_SECRET" ]; then
+            echo "API_SECRET repository secret not yet configured; skipping."
+            exit 0
+          fi
+          curl -fsS -m 55 -X POST "$APP_URL/api/cron/sync-external" \
+            -H "Authorization: Bearer $API_SECRET"
+
+  nightly-analytics:
+    if: github.event.schedule == '15 4 * * *' || github.event.inputs.run_analytics == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install analytics dependencies
+        run: pip install psycopg[binary] numpy scipy scikit-learn
+      - name: Run causal analytics engine against Supabase
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL repository secret not yet configured; skipping."
+            exit 0
+          fi
+          python3 scripts/life_analytics_engine.py
+      - name: Trigger Sunday AI Diagnostic Briefing (Sundays only)
+        if: steps.analytics.outcome == 'success' || true
+        env:
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://bio.henrymilner.uk' }}
+          API_SECRET: ${{ secrets.API_SECRET }}
+        run: |
+          if [ "$(date -u +%u)" = "7" ] && [ -n "$API_SECRET" ]; then
+            curl -fsS -m 60 -X POST "$APP_URL/api/analytics/briefing" \
+              -H "Authorization: Bearer $API_SECRET" || true
+          fi
