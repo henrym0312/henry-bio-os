@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Area,
@@ -16,7 +17,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Activity, Clock, Heart, Moon, Pill } from 'lucide-react';
+import { Activity, Clock, Heart, Moon, Pill, Trophy } from 'lucide-react';
 import {
   CHART_AXIS_STROKE,
   CHART_COLORS,
@@ -214,7 +215,17 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
   }, [night]);
 
   if (!night) {
-    return (
+    const sleepExtremeKeys = new Set([
+    'oura_sleep_score',
+    'full_night_duration',
+    'nocturnal_hrv',
+    'nadir_heart_rate',
+  ]);
+  const sleepExtremePairs = (data.extremes?.pairs ?? []).filter((p) =>
+    sleepExtremeKeys.has(p.metricKey),
+  );
+
+  return (
       <EmptyState
         icon={<Moon className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />}
         title="No Sleep Epochs Ingested Yet"
@@ -259,6 +270,16 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
   const serumLabel =
     bedtimeSerum > 25 ? 'High' : bedtimeSerum > 12 ? 'Moderate' : 'Low';
   const autopsy = buildSleepAutopsy(night, bedtimeSerum, bedtimeCaffeine);
+
+  const sleepExtremeKeys = new Set([
+    'oura_sleep_score',
+    'full_night_duration',
+    'nocturnal_hrv',
+    'nadir_heart_rate',
+  ]);
+  const sleepExtremePairs = (data.extremes?.pairs ?? []).filter((p) =>
+    sleepExtremeKeys.has(p.metricKey),
+  );
 
   return (
     <div className="space-y-6">
@@ -423,7 +444,17 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
         >
           {stageBreakdown.map((st) => {
             const pct = totalStagesSec > 0 ? (st.sec / totalStagesSec) * 100 : 0;
-            return (
+            const sleepExtremeKeys = new Set([
+    'oura_sleep_score',
+    'full_night_duration',
+    'nocturnal_hrv',
+    'nadir_heart_rate',
+  ]);
+  const sleepExtremePairs = (data.extremes?.pairs ?? []).filter((p) =>
+    sleepExtremeKeys.has(p.metricKey),
+  );
+
+  return (
               <div
                 key={st.label}
                 style={{ width: `${pct}%`, backgroundColor: st.color }}
@@ -436,7 +467,17 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3.5">
           {stageBreakdown.map((st) => {
             const pct = totalStagesSec > 0 ? (st.sec / totalStagesSec) * 100 : 0;
-            return (
+            const sleepExtremeKeys = new Set([
+    'oura_sleep_score',
+    'full_night_duration',
+    'nocturnal_hrv',
+    'nadir_heart_rate',
+  ]);
+  const sleepExtremePairs = (data.extremes?.pairs ?? []).filter((p) =>
+    sleepExtremeKeys.has(p.metricKey),
+  );
+
+  return (
               <div
                 key={st.label}
                 className="flex items-center justify-between gap-2 rounded-lg bg-[#16181c] border border-white/[0.06] px-2.5 py-2 text-xs"
@@ -834,6 +875,68 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
           </div>
         </Surface>
       </div>
+
+      {/* All-Time Sleep & Recovery Extremes Strip */}
+      {sleepExtremePairs.length > 0 && (
+        <Surface variant="primary" padding="md" className="space-y-3">
+          <SectionHeader
+            title="All-Time Sleep &amp; Recovery Extremes"
+            icon={<Trophy className="w-4 h-4 text-emerald-300" strokeWidth={1.5} aria-hidden="true" />}
+            subtitle={data.extremes?.fullNightRule}
+            actions={
+              <Link
+                href="/insights"
+                className="text-xs font-medium text-[#93c5fd] hover:underline whitespace-nowrap"
+              >
+                Full records table
+              </Link>
+            }
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            {sleepExtremePairs.map((pair) => (
+              <div
+                key={pair.metricKey}
+                className="rounded-lg bg-[#16181c] border border-white/[0.08] p-3 space-y-2 min-w-0"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#a1a1aa] truncate">
+                    {pair.label}
+                  </span>
+                  <span className="text-[10px] font-mono tabular-nums text-[#71717a] shrink-0">
+                    {pair.totalDays}d
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <Link
+                    href={`/sleep?day=${encodeURIComponent(pair.best.day)}`}
+                    className="rounded-md bg-[#111214] border border-emerald-400/20 hover:border-emerald-400/45 px-2.5 py-1.5 transition-colors duration-150 min-w-0"
+                  >
+                    <div className="text-[10px] uppercase tracking-wider text-[#71717a]">Best</div>
+                    <div className="font-mono tabular-nums font-semibold text-emerald-300 truncate mt-0.5">
+                      {pair.best.value}
+                    </div>
+                    <div className="text-[10px] font-mono tabular-nums text-[#93c5fd] truncate">
+                      {pair.best.day}
+                    </div>
+                  </Link>
+                  <Link
+                    href={`/sleep?day=${encodeURIComponent(pair.worst.day)}`}
+                    className="rounded-md bg-[#111214] border border-amber-400/20 hover:border-amber-400/45 px-2.5 py-1.5 transition-colors duration-150 min-w-0"
+                  >
+                    <div className="text-[10px] uppercase tracking-wider text-[#71717a]">Worst</div>
+                    <div className="font-mono tabular-nums font-semibold text-amber-300 truncate mt-0.5">
+                      {pair.worst.value}
+                    </div>
+                    <div className="text-[10px] font-mono tabular-nums text-[#93c5fd] truncate">
+                      {pair.worst.day}
+                    </div>
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Surface>
+      )}
     </div>
   );
 }

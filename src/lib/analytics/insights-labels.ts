@@ -1,3 +1,5 @@
+import type { PersonalExtremesPayload } from './personal-extremes';
+
 export type FeatureScope = 'behavioural' | 'environmental';
 export type BeneficialDirection = 'beneficial' | 'detrimental';
 export type StrengthBand = 'Strong' | 'Moderate' | 'Mild';
@@ -931,4 +933,5 @@ export interface InsightsPayload {
     groupContrasts: AnalyticsContrastItem[];
   };
   experiments: ExperimentItem[];
+  extremes?: PersonalExtremesPayload;
 }

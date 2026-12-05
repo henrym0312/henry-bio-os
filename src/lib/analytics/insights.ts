@@ -12,6 +12,7 @@ import {
 import { toLondonDay } from '@/lib/life/helpers';
 import { isoDaySchema } from '@/lib/life/ingest';
 import { getCaffeineSummaryForToday } from '@/lib/life/quick-log';
+import { getPersonalExtremes } from './personal-extremes';
 import {
   buildDriverTakeaway,
   classifyFeatureScope,
@@ -104,6 +105,7 @@ export async function getInsightsData(): Promise<InsightsPayload> {
     todayCheckInRows,
     caffeineSummary,
     shiftRes,
+    extremes,
   ] = await Promise.all([
     db.select().from(lifeAnalyticsRuns).orderBy(desc(lifeAnalyticsRuns.id)).limit(1),
     db
@@ -191,6 +193,7 @@ export async function getInsightsData(): Promise<InsightsPayload> {
         COUNT(combined_screen_mins) FILTER (WHERE day::date BETWEEN (${todayDay}::date - 43) AND (${todayDay}::date - 14))::int AS screen_n_prev
       FROM daily_life_matrix
     `),
+    getPersonalExtremes().catch(() => undefined),
   ]);
 
   const latest = latestRuns[0] ?? null;
@@ -481,6 +484,7 @@ export async function getInsightsData(): Promise<InsightsPayload> {
       resultsJson: e.resultsJson,
       createdAt: e.createdAt.toISOString(),
     })),
+    ...(extremes ? { extremes } : {}),
   };
 }
 

@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   TrendingDown,
   TrendingUp,
+  Trophy,
   X,
 } from 'lucide-react';
 import {
@@ -44,9 +45,43 @@ import {
   type SampleStageLabel,
   type StrengthBand,
 } from '@/lib/analytics/insights-labels';
+import type { ExtremeCategory } from '@/lib/analytics/personal-extremes';
 import { cn } from '@/lib/utils';
 
 type ScopeFilter = 'behavioural' | 'environmental' | 'all';
+type ExtremeFilter =
+  | 'all'
+  | 'oura_sleep_readiness'
+  | 'oura_autonomic'
+  | 'activity_screen'
+  | 'habits_finance';
+
+const EXTREME_FILTERS: Array<{ key: ExtremeFilter; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'oura_sleep_readiness', label: 'Oura Sleep & Readiness' },
+  { key: 'oura_autonomic', label: 'Autonomic' },
+  { key: 'activity_screen', label: 'Activity & Screen' },
+  { key: 'habits_finance', label: 'Habits & Spend' },
+];
+
+function matchesExtremeFilter(category: ExtremeCategory, filter: ExtremeFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'oura_sleep_readiness') {
+    return category === 'oura_sleep' || category === 'oura_readiness';
+  }
+  return category === filter;
+}
+
+function formatUkShortDate(dayIso: string): string {
+  const dt = new Date(`${dayIso}T12:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return dayIso;
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(dt);
+}
 
 const OUTCOME_FILTERS = [
   { key: 'all', label: 'All Outcomes' },
@@ -403,6 +438,7 @@ export function InsightsDashboard({
   const [contrastScope, setContrastScope] = useState<
     'all' | 'behavioural' | 'environmental'
   >('behavioural');
+  const [extremeFilter, setExtremeFilter] = useState<ExtremeFilter>('all');
 
   const [formOpen, setFormOpen] = useState(false);
   const [expPending, startExpTransition] = useTransition();
@@ -503,6 +539,11 @@ export function InsightsDashboard({
     if (contrastScope === 'all') return initialData.groupContrasts;
     return initialData.groupContrasts.filter((c) => c.scope === contrastScope);
   }, [initialData.groupContrasts, contrastScope]);
+
+  const filteredExtremePairs = useMemo(() => {
+    const pairs = initialData.extremes?.pairs ?? [];
+    return pairs.filter((p) => matchesExtremeFilter(p.category, extremeFilter));
+  }, [initialData.extremes, extremeFilter]);
 
   const openTrialFormWith = (suggestion: {
     name: string;
@@ -1353,6 +1394,141 @@ export function InsightsDashboard({
           </table>
         </div>
       </Surface>
+
+      {/* All-Time Personal Records & Extremes (Best vs. Worst) */}
+      {initialData.extremes && initialData.extremes.pairs.length > 0 && (
+        <Surface variant="primary" padding="md" className="space-y-4">
+          <SectionHeader
+            title="All-Time Records (Best vs. Worst)"
+            icon={<Trophy className="w-4 h-4 text-emerald-300" strokeWidth={1.5} aria-hidden="true" />}
+            subtitle={initialData.extremes.fullNightRule}
+            actions={
+              <div
+                role="group"
+                aria-label="Filter all-time records by category"
+                className="flex flex-wrap rounded-lg bg-[#16181c] p-1 border border-white/[0.08] gap-0.5"
+              >
+                {EXTREME_FILTERS.map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={extremeFilter === opt.key}
+                    onClick={() => setExtremeFilter(opt.key)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-md text-xs font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap',
+                      extremeFilter === opt.key
+                        ? 'bg-[#93c5fd] text-[#09090b] font-semibold'
+                        : 'text-[#a1a1aa] hover:text-[#f4f4f5]',
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            }
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Left Column: All-Time Best */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                  <TrendingUp className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  <span>All-Time Best</span>
+                </span>
+                <span className="text-[11px] font-mono tabular-nums text-[#71717a]">
+                  {filteredExtremePairs.length} metrics
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {filteredExtremePairs.map((pair) => {
+                  const rec = pair.best;
+                  return (
+                    <div
+                      key={`best-${pair.metricKey}`}
+                      className="rounded-lg bg-[#16181c] border border-emerald-400/20 px-3.5 py-2.5 flex items-center justify-between gap-3 min-w-0"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-xs font-semibold text-[#f4f4f5] truncate">
+                          {rec.label}
+                        </div>
+                        <div className="text-[11px] text-[#71717a] truncate">{rec.context}</div>
+                      </div>
+                      <div className="shrink-0 text-right space-y-0.5">
+                        <div className="text-sm font-mono tabular-nums font-semibold text-emerald-300 whitespace-nowrap">
+                          {rec.value}
+                        </div>
+                        {rec.sleepLinkDay ? (
+                          <Link
+                            href={`/sleep?day=${encodeURIComponent(rec.sleepLinkDay)}`}
+                            className="inline-block text-[11px] font-mono tabular-nums text-[#93c5fd] hover:underline whitespace-nowrap"
+                          >
+                            {formatUkShortDate(rec.day)} ({rec.day})
+                          </Link>
+                        ) : (
+                          <div className="text-[11px] font-mono tabular-nums text-[#a1a1aa] whitespace-nowrap">
+                            {formatUkShortDate(rec.day)} ({rec.day})
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right Column: All-Time Worst */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+                  <TrendingDown className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  <span>All-Time Worst</span>
+                </span>
+                <span className="text-[11px] font-mono tabular-nums text-[#71717a]">
+                  Across {filteredExtremePairs[0]?.totalDays ?? 0}+ days
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {filteredExtremePairs.map((pair) => {
+                  const rec = pair.worst;
+                  return (
+                    <div
+                      key={`worst-${pair.metricKey}`}
+                      className="rounded-lg bg-[#16181c] border border-amber-400/20 px-3.5 py-2.5 flex items-center justify-between gap-3 min-w-0"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-xs font-semibold text-[#f4f4f5] truncate">
+                          {rec.label}
+                        </div>
+                        <div className="text-[11px] text-[#71717a] truncate">{rec.context}</div>
+                      </div>
+                      <div className="shrink-0 text-right space-y-0.5">
+                        <div className="text-sm font-mono tabular-nums font-semibold text-amber-300 whitespace-nowrap">
+                          {rec.value}
+                        </div>
+                        {rec.sleepLinkDay ? (
+                          <Link
+                            href={`/sleep?day=${encodeURIComponent(rec.sleepLinkDay)}`}
+                            className="inline-block text-[11px] font-mono tabular-nums text-[#93c5fd] hover:underline whitespace-nowrap"
+                          >
+                            {formatUkShortDate(rec.day)} ({rec.day})
+                          </Link>
+                        ) : (
+                          <div className="text-[11px] font-mono tabular-nums text-[#a1a1aa] whitespace-nowrap">
+                            {formatUkShortDate(rec.day)} ({rec.day})
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </Surface>
+      )}
 
       {/* Personal 14-Day Experiments */}
       <Surface id="experiments-section" variant="primary" padding="md" className="space-y-4 scroll-mt-20">

@@ -30,6 +30,10 @@ import {
 } from '@/db/schema';
 import { computeCaffeineAt } from '@/lib/analytics/caffeine-pk';
 import {
+  getPersonalExtremes,
+  type PersonalExtremesPayload,
+} from '@/lib/analytics/personal-extremes';
+import {
   computeBedtimePkForNight,
   computeSerumConcentrationAt,
   generatePkCurve,
@@ -367,6 +371,7 @@ export interface SleepLabData {
     caffeineMg: number;
   }>;
   bedtimeCaffeineMg: number;
+  extremes?: PersonalExtremesPayload;
   sleepDebt14d: {
     targetHoursPerNight: number;
     nightsEvaluated: number;
@@ -380,14 +385,43 @@ export interface SleepLabData {
   };
 }
 
-export async function getSleepLabData(selectedNightId?: string): Promise<SleepLabData> {
+export async function getSleepLabData(
+  selectedNightId?: string,
+  selectedDay?: string,
+): Promise<SleepLabData> {
   try {
     const db = getDb();
-    const allSleep = await db
-      .select()
-      .from(ouraSleep)
-      .orderBy(desc(ouraSleep.day), desc(ouraSleep.bedtimeStart))
-      .limit(180);
+    const [allSleep, extremes] = await Promise.all([
+      db
+        .select()
+        .from(ouraSleep)
+        .orderBy(desc(ouraSleep.day), desc(ouraSleep.bedtimeStart))
+        .limit(180),
+      getPersonalExtremes().catch(() => undefined),
+    ]);
+
+    let extraSelected: (typeof allSleep)[number] | null = null;
+    if (selectedNightId && !allSleep.some((s) => s.id === selectedNightId)) {
+      const [found] = await db
+        .select()
+        .from(ouraSleep)
+        .where(eq(ouraSleep.id, selectedNightId))
+        .limit(1);
+      extraSelected = found ?? null;
+    } else if (
+      !selectedNightId &&
+      selectedDay &&
+      !allSleep.some((s) => s.day === selectedDay)
+    ) {
+      const foundRows = await db
+        .select()
+        .from(ouraSleep)
+        .where(eq(ouraSleep.day, selectedDay))
+        .orderBy(desc(ouraSleep.totalSleepDuration))
+        .limit(5);
+      extraSelected =
+        foundRows.find((s) => s.type === 'long_sleep') ?? foundRows[0] ?? null;
+    }
 
     const nights: SleepNightSummary[] = allSleep.map((s) => ({
       id: s.id,
@@ -402,10 +436,31 @@ export async function getSleepLabData(selectedNightId?: string): Promise<SleepLa
     }));
 
     const selected =
-      (selectedNightId ? allSleep.find((s) => s.id === selectedNightId) : null) ??
+      (selectedNightId
+        ? allSleep.find((s) => s.id === selectedNightId) ?? extraSelected
+        : null) ??
+      (selectedDay
+        ? allSleep.find((s) => s.day === selectedDay && s.type === 'long_sleep') ??
+          allSleep.find((s) => s.day === selectedDay) ??
+          extraSelected
+        : null) ??
       allSleep.find((s) => s.type === 'long_sleep') ??
       allSleep[0] ??
       null;
+
+    if (selected && !nights.some((n) => n.id === selected.id)) {
+      nights.unshift({
+        id: selected.id,
+        day: selected.day,
+        type: selected.type,
+        bedtimeStart: selected.bedtimeStart,
+        bedtimeEnd: selected.bedtimeEnd,
+        totalSleepDuration: selected.totalSleepDuration,
+        efficiency: selected.efficiency,
+        averageHrv: selected.averageHrv,
+        lowestHeartRate: selected.lowestHeartRate,
+      });
+    }
 
     let bedtimePk: SleepLabData['bedtimePk'] = null;
     let nocturnalPkCurve: SleepLabData['nocturnalPkCurve'] = [];
@@ -513,6 +568,7 @@ export async function getSleepLabData(selectedNightId?: string): Promise<SleepLa
       bedtimePk,
       nocturnalPkCurve,
       bedtimeCaffeineMg,
+      ...(extremes ? { extremes } : {}),
       sleepDebt14d: {
         targetHoursPerNight,
         nightsEvaluated: recent14.length,
