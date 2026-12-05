@@ -7,6 +7,7 @@ import {
   externalWidgetCache,
   financeBalances,
   lifeCalendarDaily,
+  lifeCaffeineLogs,
   lifeMediaDaily,
   lifeSpendingTx,
   lifeSupplementAdherence,
@@ -22,6 +23,7 @@ import {
   vitaminStock,
 } from '@/db/schema';
 import { getSleepAndAlertsOverview } from '@/lib/analytics/alerts';
+import { computeCaffeineAt } from '@/lib/analytics/caffeine-pk';
 import { computeSerumConcentrationAt } from '@/lib/analytics/pk';
 import {
   type FuelQueryResult,
@@ -34,7 +36,7 @@ import {
   syncWeatherAndDaily,
   type WeatherForecastCache,
 } from '@/lib/hub/external-sync';
-import { toLondonDay } from '@/lib/life/helpers';
+import { getLondonWallTimeOnDay, toLondonDay } from '@/lib/life/helpers';
 
 export interface NormalizedReminderItem {
   id?: string;
@@ -124,6 +126,15 @@ export interface HubSnapshot {
     bedtimeProjectedNgMl: number;
     totalDailyMg: number;
   };
+  cutoffs: {
+    targetBedtime: string;
+    screenOffTime: string;
+    lastSafeCaffeine: string;
+    lastSafeAmfexa: string;
+    currentCaffeineMg: number;
+    bedtimeCaffeineMg: number;
+    bedtimeSerumNgMl: number;
+  };
   vitamins: {
     amTaken: boolean;
     pmTaken: boolean;
@@ -185,6 +196,10 @@ export interface HubSnapshot {
       rawBalance: number;
       displayValue: string;
       accounts: Array<{ name: string; balance: string }>;
+      monthlyInterest?: string | null;
+      targetDate: string;
+      daysToTarget: number;
+      dailyRunwayGbp: number;
       updatedAt: string | null;
     };
     humberBridge: {
@@ -194,6 +209,7 @@ export interface HubSnapshot {
     };
     spending: {
       todayGbp: number;
+      rolling7dGbp: number;
       monthTotalGbp: number;
       zableMonthGbp: number;
       zableCycleStart: string;
@@ -236,6 +252,17 @@ function getZableCycleStartDay(todayStr: string, paymentDay = 24): string {
   return `${prevYear}-${pad2(prevMonth)}-${pad2(paymentDay)}`;
 }
 
+function subtractMinutesHm(hm: string, minutesBack: number): string {
+  const [hhRaw, mmRaw] = hm.split(':').map((n) => Number.parseInt(n, 10));
+  const total =
+    ((Number.isFinite(hhRaw) ? hhRaw : 23) * 60 +
+      (Number.isFinite(mmRaw) ? mmRaw : 15) -
+      Math.round(minutesBack)) %
+    (24 * 60);
+  const wrapped = total < 0 ? total + 24 * 60 : total;
+  return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
+}
+
 export async function getHubSnapshot(options?: {
   fuelLat?: number;
   fuelLon?: number;
@@ -245,11 +272,13 @@ export async function getHubSnapshot(options?: {
   const now = new Date();
   const todayStr = toLondonDay(now);
   const sevenDaysAgoStr = toLondonDay(new Date(now.getTime() - 7 * 86_400_000));
+  const sixDaysAgoStr = toLondonDay(new Date(now.getTime() - 6 * 86_400_000));
   const threeDaysAgo = new Date(now.getTime() - 72 * 3_600_000);
+  const thirtySixHoursAgo = new Date(now.getTime() - 36 * 3_600_000);
   const monthPrefix = todayStr.slice(0, 7);
   const monthStartStr = `${monthPrefix}-01`;
   const zableCycleStartStr = getZableCycleStartDay(todayStr, 24);
-  const spendQueryStartStr = zableCycleStartStr < monthStartStr ? zableCycleStartStr : monthStartStr;
+  const spendQueryStartStr = [zableCycleStartStr, monthStartStr, sixDaysAgoStr].sort()[0];
 
   const londonTime = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/London',
@@ -267,6 +296,7 @@ export async function getHubSnapshot(options?: {
     ringBatRows,
     batteryRows,
     recentMedRows,
+    caffeineRows,
     suppRows,
     vitRows,
     remSnapshotRows,
@@ -313,6 +343,11 @@ export async function getHubSnapshot(options?: {
     db.select().from(medLogs).where(gte(medLogs.takenAt, threeDaysAgo)).orderBy(medLogs.takenAt),
     db
       .select()
+      .from(lifeCaffeineLogs)
+      .where(gte(lifeCaffeineLogs.takenAt, thirtySixHoursAgo))
+      .orderBy(lifeCaffeineLogs.takenAt),
+    db
+      .select()
       .from(lifeSupplementAdherence)
       .where(eq(lifeSupplementAdherence.day, todayStr))
       .limit(1),
@@ -329,7 +364,18 @@ export async function getHubSnapshot(options?: {
       .from(lifeSpendingTx)
       .where(gte(lifeSpendingTx.day, spendQueryStartStr))
       .orderBy(desc(lifeSpendingTx.occurredAt)),
-    getSleepAndAlertsOverview().catch(() => ({ alerts: [] })),
+    getSleepAndAlertsOverview().catch(() => ({
+      alerts: [],
+      sleepPlan: {
+        wakeTime: '07:30',
+        minimumOkayMin: 420,
+        recommendedSleepMin: 480,
+        recommendedSleepFormatted: '8h 00m',
+        targetBedtime: '23:15',
+        reminderTime: '20:15',
+        reasons: [],
+      },
+    })),
   ]);
 
   // Trigger non-blocking background refresh via Next.js after() if external caches are missing or stale
@@ -478,9 +524,27 @@ export async function getHubSnapshot(options?: {
     mg: m.mg,
     takenAt: m.takenAt,
   }));
+  const targetBedtime = alertOverview.sleepPlan?.targetBedtime ?? '23:15';
+  const [tbH, tbM] = targetBedtime.split(':').map((n) => Number.parseInt(n, 10));
+  const resolvedTbH = Number.isFinite(tbH) ? tbH : 23;
+  const resolvedTbM = Number.isFinite(tbM) ? tbM : 15;
+  let targetBedtimeDate = getLondonWallTimeOnDay(now, resolvedTbH, resolvedTbM);
+  if (resolvedTbH < 6) {
+    targetBedtimeDate = new Date(targetBedtimeDate.getTime() + 86_400_000);
+  }
+
   const currentSerumNgMl = computeSerumConcentrationAt(now, pkInputs);
-  const tonight23 = new Date(`${todayStr}T23:00:00Z`);
-  const bedtimeProjectedNgMl = computeSerumConcentrationAt(tonight23, pkInputs);
+  const bedtimeProjectedNgMl = computeSerumConcentrationAt(targetBedtimeDate, pkInputs);
+
+  const caffeineInputs = caffeineRows.map((c) => ({
+    mg: c.mg,
+    takenAt: c.takenAt,
+  }));
+  const currentCaffeineMg = computeCaffeineAt(caffeineInputs, now);
+  const bedtimeCaffeineMg = computeCaffeineAt(caffeineInputs, targetBedtimeDate);
+  const lastSafeCaffeine = subtractMinutesHm(targetBedtime, 8 * 60);
+  const lastSafeAmfexa = subtractMinutesHm(targetBedtime, 6 * 60);
+  const screenOffTime = subtractMinutesHm(targetBedtime, 30);
 
   // Vitamins
   const suppToday = suppRows[0];
@@ -535,11 +599,20 @@ export async function getHubSnapshot(options?: {
   const savJson = (savRow?.payloadJson ?? {}) as {
     displayValue?: string;
     accounts?: Array<{ name: string; balance: string }>;
+    monthlyInterest?: string;
   };
+  const savingsTargetDate = '2027-04-30';
+  const todayUtcMs = Date.parse(`${todayStr}T00:00:00Z`);
+  const targetUtcMs = Date.parse(`${savingsTargetDate}T00:00:00Z`);
+  const daysToTarget = Math.max(1, Math.round((targetUtcMs - todayUtcMs) / 86_400_000));
+  const rawSavingsBalance = savRow?.balanceGbp ?? 0;
+  const dailyRunwayGbp = Math.round((rawSavingsBalance / daysToTarget) * 100) / 100;
+
   const humRow = finRows.find((f) => f.accountKey === 'humber_bridge');
   const humJson = (humRow?.payloadJson ?? {}) as { balance?: string };
 
   let todaySpendGbp = 0;
+  let rolling7dGbp = 0;
   let monthTotalGbp = 0;
   let zableMonthGbp = 0;
   let zableCycleCount = 0;
@@ -547,6 +620,7 @@ export async function getHubSnapshot(options?: {
 
   for (const tx of monthSpendRows) {
     if (tx.day >= monthStartStr) monthTotalGbp += tx.amountGbp;
+    if (tx.day >= sixDaysAgoStr && tx.day <= todayStr) rolling7dGbp += tx.amountGbp;
     if (tx.day === todayStr) todaySpendGbp += tx.amountGbp;
     if (tx.source === 'zable' && tx.day >= zableCycleStartStr) {
       zableMonthGbp += tx.amountGbp;
@@ -594,6 +668,15 @@ export async function getHubSnapshot(options?: {
       bedtimeProjectedNgMl,
       totalDailyMg,
     },
+    cutoffs: {
+      targetBedtime,
+      screenOffTime,
+      lastSafeCaffeine,
+      lastSafeAmfexa,
+      currentCaffeineMg,
+      bedtimeCaffeineMg,
+      bedtimeSerumNgMl: bedtimeProjectedNgMl,
+    },
     vitamins,
     reminders: {
       items: remItems,
@@ -640,9 +723,13 @@ export async function getHubSnapshot(options?: {
       : null,
     finance: {
       savings: {
-        rawBalance: savRow?.balanceGbp ?? 0,
-        displayValue: savJson.displayValue ?? `£${(savRow?.balanceGbp ?? 0).toFixed(2)}`,
+        rawBalance: rawSavingsBalance,
+        displayValue: savJson.displayValue ?? `£${rawSavingsBalance.toFixed(2)}`,
         accounts: savJson.accounts ?? [],
+        monthlyInterest: savJson.monthlyInterest ?? null,
+        targetDate: savingsTargetDate,
+        daysToTarget,
+        dailyRunwayGbp,
         updatedAt: savRow ? savRow.updatedAt.toISOString() : null,
       },
       humberBridge: {
@@ -652,6 +739,7 @@ export async function getHubSnapshot(options?: {
       },
       spending: {
         todayGbp: Math.round(todaySpendGbp * 100) / 100,
+        rolling7dGbp: Math.round(rolling7dGbp * 100) / 100,
         monthTotalGbp: Math.round(monthTotalGbp * 100) / 100,
         zableMonthGbp: Math.round(zableMonthGbp * 100) / 100,
         zableCycleStart: zableCycleStartStr,

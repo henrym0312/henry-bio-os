@@ -36,7 +36,7 @@ export default async function TodayPage({
 
   const hour = parseInt(snapshot.londonTime.slice(0, 2), 10);
   const autoView =
-    hour < 12 ? 'morning' : hour >= 19 ? 'evening' : 'all';
+    hour < 12 ? 'morning' : hour >= 17 ? 'evening' : 'all';
 
   const initialView =
     requested === 'morning' || requested === 'email' || requested === 'evening' || requested === 'all'

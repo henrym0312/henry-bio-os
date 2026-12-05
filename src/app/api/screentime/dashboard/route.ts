@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const [dailyRes, prevRes, appsRes, catRes, hourlyRes] = await Promise.all([
+    const [dailyRes, prevRes, appsRes, catRes, hourlyRes, utilityRes] = await Promise.all([
       db.execute(sql`
         SELECT
           TO_CHAR(day, 'YYYY-MM-DD') AS day,
@@ -85,6 +85,7 @@ export async function GET(req: NextRequest) {
         FROM st_daily_apps
         WHERE day >= (${maxDay}::date - (${days}::int - 1))
           AND day <= ${maxDay}::date
+          AND LOWER(app_name) NOT IN ('clock', 'shortcuts')
         GROUP BY device, app_name, category
         ORDER BY duration_s DESC
       `),
@@ -97,6 +98,7 @@ export async function GET(req: NextRequest) {
         FROM st_daily_apps
         WHERE day >= (${maxDay}::date - (${days}::int - 1))
           AND day <= ${maxDay}::date
+          AND LOWER(app_name) NOT IN ('clock', 'shortcuts')
         GROUP BY day, device, category
         ORDER BY day ASC
       `),
@@ -111,6 +113,16 @@ export async function GET(req: NextRequest) {
           AND day <= ${maxDay}::date
         ORDER BY day ASC, hour ASC
       `),
+      db.execute(sql`
+        SELECT
+          TO_CHAR(day, 'YYYY-MM-DD') AS day,
+          COALESCE(SUM(duration_s), 0)::int AS utility_s
+        FROM st_daily_apps
+        WHERE day >= (${maxDay}::date - (${days}::int - 1))
+          AND day <= ${maxDay}::date
+          AND LOWER(app_name) IN ('clock', 'shortcuts')
+        GROUP BY day
+      `),
     ]);
 
     return NextResponse.json({
@@ -124,6 +136,7 @@ export async function GET(req: NextRequest) {
       apps: appsRes.rows,
       dailyCategories: catRes.rows,
       hourly: hourlyRes.rows,
+      excludedUtilityByDay: utilityRes.rows,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Query failed';

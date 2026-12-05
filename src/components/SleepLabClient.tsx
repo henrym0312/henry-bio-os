@@ -4,7 +4,6 @@ import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -17,7 +16,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Clock, Heart, Moon, Pill } from 'lucide-react';
+import { Activity, Clock, Heart, Moon, Pill } from 'lucide-react';
 import {
   CHART_AXIS_STROKE,
   CHART_COLORS,
@@ -47,10 +46,78 @@ const MOVEMENT_LABEL: Record<number, string> = {
   4: 'Active',
 };
 
+function getLondonHour(iso: string): number | null {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return null;
+  const raw = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    hour: '2-digit',
+    hour12: false,
+  }).format(dt);
+  const h = Number.parseInt(raw, 10);
+  return Number.isFinite(h) ? h % 24 : null;
+}
+
+function buildSleepAutopsy(
+  night: NonNullable<SleepLabData['selectedNight']>,
+  bedtimeSerum: number,
+  bedtimeCaffeine: number,
+): { tone: 'emerald' | 'amber' | 'rose'; headline: string; detail: string } {
+  const drivers: Array<{ severity: number; label: string }> = [];
+
+  if (bedtimeSerum > 60) {
+    drivers.push({ severity: 3, label: `High Bedtime Serum (${bedtimeSerum.toFixed(1)} ng/mL)` });
+  } else if (bedtimeSerum > 25) {
+    drivers.push({ severity: 2, label: `Elevated Bedtime Serum (${bedtimeSerum.toFixed(1)} ng/mL)` });
+  }
+
+  if (bedtimeCaffeine > 40) {
+    drivers.push({ severity: 2, label: `Elevated Bedtime Caffeine (${Math.round(bedtimeCaffeine)} mg)` });
+  }
+
+  const onsetHour = getLondonHour(night.bedtimeStart);
+  if (onsetHour !== null && onsetHour >= 1 && onsetHour < 6) {
+    drivers.push({
+      severity: 2,
+      label: `Late Sleep Onset (${formatClockTime(night.bedtimeStart)})`,
+    });
+  }
+
+  if (night.efficiency !== null && night.efficiency < 80) {
+    drivers.push({ severity: 3, label: `Low Efficiency (${night.efficiency}%)` });
+  }
+
+  if (night.totalSleepDuration !== null && night.totalSleepDuration < 6.5 * 3600) {
+    drivers.push({
+      severity: 2,
+      label: `Short Duration (${formatDurationSeconds(night.totalSleepDuration)})`,
+    });
+  }
+
+  if (drivers.length === 0) {
+    return {
+      tone: 'emerald',
+      headline: 'Nominal Recovery Night',
+      detail: 'Bedtime clearance, sleep onset, and efficiency remained within target thresholds.',
+    };
+  }
+
+  drivers.sort((a, b) => b.severity - a.severity);
+  const topDrivers = drivers.slice(0, 2);
+  const maxSeverity = topDrivers[0].severity;
+
+  return {
+    tone: maxSeverity >= 3 ? 'rose' : 'amber',
+    headline: topDrivers.map((d) => d.label).join(' · '),
+    detail: 'Primary nocturnal recovery drivers identified for this sleep episode.',
+  };
+}
+
 function formatClockTime(iso: string): string {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso.slice(11, 16);
   return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
@@ -186,10 +253,12 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
   ];
 
   const bedtimeSerum = data.bedtimePk?.bedtimeSerumNgMl ?? 0;
+  const bedtimeCaffeine = data.bedtimeCaffeineMg ?? 0;
   const serumTone =
     bedtimeSerum > 25 ? 'rose' : bedtimeSerum > 12 ? 'amber' : 'emerald';
   const serumLabel =
     bedtimeSerum > 25 ? 'High' : bedtimeSerum > 12 ? 'Moderate' : 'Low';
+  const autopsy = buildSleepAutopsy(night, bedtimeSerum, bedtimeCaffeine);
 
   return (
     <div className="space-y-6">
@@ -299,6 +368,40 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
           metaRight={`24h load ${data.bedtimePk?.totalDailyMg ?? 0} mg`}
         />
       </section>
+
+      {/* Automated 1-Line Sleep Autopsy Banner */}
+      <Surface
+        variant={autopsy.tone === 'emerald' ? 'primary' : autopsy.tone}
+        padding="sm"
+        className={
+          autopsy.tone === 'emerald'
+            ? 'border-emerald-400/25 bg-emerald-400/[0.04]'
+            : undefined
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <Activity
+              className={
+                autopsy.tone === 'rose'
+                  ? 'w-3.5 h-3.5 text-rose-300 shrink-0'
+                  : autopsy.tone === 'amber'
+                    ? 'w-3.5 h-3.5 text-amber-300 shrink-0'
+                    : 'w-3.5 h-3.5 text-emerald-300 shrink-0'
+              }
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+            <span className="font-mono uppercase tracking-wider text-[11px] text-[#a1a1aa] shrink-0">
+              Sleep Autopsy:
+            </span>
+            <span className="font-semibold text-[#f4f4f5] truncate">
+              {autopsy.headline}
+            </span>
+          </div>
+          <span className="text-[11px] text-[#71717a]">{autopsy.detail}</span>
+        </div>
+      </Surface>
 
       {/* Stage Proportion Strip */}
       <Surface variant="primary" padding="md">
@@ -559,7 +662,7 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
             title="Nocturnal Pharmacokinetic Washout"
             subtitle={
               <>
-                Bateman decay profile from{' '}
+                Bateman stimulant decay (ng/mL) &amp; caffeine washout (mg) from{' '}
                 <code translate="no" className="font-mono text-[#a1a1aa]">
                   bedtime_start
                 </code>{' '}
@@ -567,12 +670,14 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
               </>
             }
             actions={
-              <span className="text-xs font-mono tabular-nums text-[#93c5fd]">
-                Start:{' '}
-                {data.bedtimePk
-                  ? `${data.bedtimePk.bedtimeSerumNgMl.toFixed(2)} ng/mL`
-                  : '0.00 ng/mL'}
-              </span>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
+                <span className="text-[#93c5fd]">
+                  — Serum: {bedtimeSerum.toFixed(2)} ng/mL
+                </span>
+                <span className="text-amber-300">
+                  — Caffeine: {Math.round(bedtimeCaffeine)} mg
+                </span>
+              </div>
             }
             className="mb-3"
           />
@@ -580,10 +685,11 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
           <div className="h-52">
             {data.nocturnalPkCurve.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
+                <ComposedChart
                   data={data.nocturnalPkCurve.map((p) => ({
                     time: formatClockTime(p.timestamp),
                     serumNgMl: p.serumNgMl,
+                    caffeineMg: p.caffeineMg,
                   }))}
                 >
                   <CartesianGrid stroke={CHART_GRID_STROKE} vertical={false} />
@@ -594,29 +700,54 @@ export function SleepLabClient({ data }: { data: SleepLabData }) {
                     minTickGap={24}
                   />
                   <YAxis
-                    tick={{ fill: CHART_TICK_FILL, fontSize: 10 }}
+                    yAxisId="serum"
+                    tick={{ fill: CHART_COLORS.ice, fontSize: 10 }}
                     stroke={CHART_AXIS_STROKE}
-                    width={38}
+                    width={36}
+                  />
+                  <YAxis
+                    yAxisId="caffeine"
+                    orientation="right"
+                    tick={{ fill: CHART_COLORS.amber, fontSize: 10 }}
+                    stroke={CHART_AXIS_STROKE}
+                    width={36}
                   />
                   <Tooltip
                     cursor={{ stroke: 'rgba(255,255,255,0.16)', strokeWidth: 1 }}
                     contentStyle={CHART_TOOLTIP_STYLE}
-                    formatter={(v) => [`${Number(v).toFixed(2)} ng/mL`, 'Serum Conc.']}
+                    formatter={(v, name) => {
+                      if (name === 'Caffeine (mg)') {
+                        return [`${Number(v).toFixed(1)} mg`, 'Caffeine'];
+                      }
+                      return [`${Number(v).toFixed(2)} ng/mL`, 'Stimulant Serum'];
+                    }}
                   />
                   <Area
+                    yAxisId="serum"
                     type="monotone"
                     dataKey="serumNgMl"
+                    name="Stimulant Serum (ng/mL)"
                     stroke={CHART_COLORS.ice}
                     fill={CHART_COLORS.ice}
                     fillOpacity={0.14}
                     strokeWidth={1.75}
                     isAnimationActive={false}
                   />
-                </AreaChart>
+                  <Line
+                    yAxisId="caffeine"
+                    type="monotone"
+                    dataKey="caffeineMg"
+                    name="Caffeine (mg)"
+                    stroke={CHART_COLORS.amber}
+                    strokeWidth={1.75}
+                    dot={false}
+                    isAnimationActive={false}
+                  />
+                </ComposedChart>
               </ResponsiveContainer>
             ) : (
               <div className="h-full flex items-center justify-center text-xs font-mono text-[#71717a] border border-dashed border-white/[0.08] rounded-lg bg-[#0d0e10]">
-                No medication doses within 72h of sleep onset
+                No sleep window timestamps available
               </div>
             )}
           </div>

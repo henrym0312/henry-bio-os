@@ -12,7 +12,13 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const nonNegInt = z.number().int().min(0).max(1440).optional();
+const nonNegInt = z
+  .number()
+  .min(0)
+  .max(1440)
+  .transform((n) => Math.round(n))
+  .nullish()
+  .transform((v) => (v === null ? undefined : v));
 
 const mediaPayloadSchema = z.object({
   day: isoDaySchema,
@@ -27,8 +33,14 @@ const mediaPayloadSchema = z.object({
   music_mins: nonNegInt,
   videoMins: nonNegInt,
   video_mins: nonNegInt,
-  bedtimeAudioUsed: z.boolean().optional(),
-  bedtime_audio_used: z.boolean().optional(),
+  bedtimeAudioUsed: z
+    .boolean()
+    .nullish()
+    .transform((v) => (v === null ? undefined : v)),
+  bedtime_audio_used: z
+    .boolean()
+    .nullish()
+    .transform((v) => (v === null ? undefined : v)),
 });
 
 export async function POST(req: Request) {

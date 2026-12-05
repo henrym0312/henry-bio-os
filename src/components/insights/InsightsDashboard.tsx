@@ -33,6 +33,8 @@ import {
   pluraliseUnit,
   selectHighlightCliffs,
   selectHighlightDrivers,
+  suppressContradictoryLagDrivers,
+  resolveHeadlineDriverConflicts,
   type AnalyticsContrastItem,
   type AnalyticsDriverItem,
   type ConfidenceLabel,
@@ -397,9 +399,10 @@ export function InsightsDashboard({
   const [showAllPositive, setShowAllPositive] = useState(false);
   const [showAllNegative, setShowAllNegative] = useState(false);
   const [showAllCliffs, setShowAllCliffs] = useState(false);
+  const [showEarlyRules, setShowEarlyRules] = useState(false);
   const [contrastScope, setContrastScope] = useState<
     'all' | 'behavioural' | 'environmental'
-  >('all');
+  >('behavioural');
 
   const [formOpen, setFormOpen] = useState(false);
   const [expPending, startExpTransition] = useTransition();
@@ -430,21 +433,23 @@ export function InsightsDashboard({
   };
 
   const filteredDrivers = useMemo(() => {
-    return initialData.drivers.filter((d) => {
+    const scoped = initialData.drivers.filter((d) => {
       if (scopeFilter !== 'all' && d.scope !== scopeFilter) return false;
       if (outcomeFilter !== 'all' && d.outcomeKey !== outcomeFilter) return false;
       return true;
     });
+    return suppressContradictoryLagDrivers(scoped);
   }, [initialData.drivers, scopeFilter, outcomeFilter]);
 
-  const positiveDrivers = useMemo(
-    () => filteredDrivers.filter((d) => d.isPositiveEligible),
-    [filteredDrivers],
-  );
-  const negativeDrivers = useMemo(
-    () => filteredDrivers.filter((d) => d.beneficialDirection === 'detrimental'),
-    [filteredDrivers],
-  );
+  const { positiveDrivers, negativeDrivers } = useMemo(() => {
+    const rawPositive = filteredDrivers.filter((d) => d.isPositiveEligible);
+    const rawNegative = filteredDrivers.filter((d) => d.beneficialDirection === 'detrimental');
+    const resolved = resolveHeadlineDriverConflicts(rawPositive, rawNegative);
+    return {
+      positiveDrivers: resolved.positive,
+      negativeDrivers: resolved.negative,
+    };
+  }, [filteredDrivers]);
 
   const visiblePositiveDrivers = useMemo(
     () =>
@@ -462,7 +467,7 @@ export function InsightsDashboard({
     [negativeDrivers, showAllNegative, uniqueHabitsOnly],
   );
 
-  const sortedCliffs = useMemo(() => {
+  const sortedCliffsAll = useMemo(() => {
     const base = initialData.thresholdCliffs.filter((c) => {
       if (outcomeFilter !== 'all' && c.outcomeKey !== outcomeFilter) return false;
       if (scopeFilter === 'environmental') return c.scope === 'environmental';
@@ -475,6 +480,16 @@ export function InsightsDashboard({
       return a.pValue - b.pValue || Math.abs(b.medianDelta) - Math.abs(a.medianDelta);
     });
   }, [initialData.thresholdCliffs, outcomeFilter, scopeFilter]);
+
+  const earlyCliffsHiddenCount = useMemo(
+    () => sortedCliffsAll.filter((c) => c.isEarlySample).length,
+    [sortedCliffsAll],
+  );
+
+  const sortedCliffs = useMemo(
+    () => (showEarlyRules ? sortedCliffsAll : sortedCliffsAll.filter((c) => !c.isEarlySample)),
+    [sortedCliffsAll, showEarlyRules],
+  );
 
   const visibleCliffs = useMemo(
     () =>
@@ -1066,9 +1081,27 @@ export function InsightsDashboard({
           title="Personal Operating Rules"
           subtitle="Clear day-to-day cutoff points where your recovery or sleep noticeably shifts."
           actions={
-            <span className="text-xs font-mono tabular-nums text-[#71717a]">
-              Showing {visibleCliffs.length} of {sortedCliffs.length} rules
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-mono tabular-nums text-[#71717a]">
+                Showing {visibleCliffs.length} of {sortedCliffs.length} rules
+              </span>
+              <button
+                type="button"
+                aria-pressed={showEarlyRules}
+                onClick={() => setShowEarlyRules((v) => !v)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors duration-150 cursor-pointer',
+                  showEarlyRules
+                    ? 'bg-amber-400/15 text-amber-300 border-amber-400/35'
+                    : 'bg-[#16181c] text-[#a1a1aa] border-white/[0.08] hover:text-[#f4f4f5]',
+                )}
+              >
+                <span>Show Early Signals</span>
+                <span className="font-mono text-[10px] uppercase">
+                  {showEarlyRules ? 'ON' : `OFF${earlyCliffsHiddenCount > 0 ? ` (${earlyCliffsHiddenCount})` : ''}`}
+                </span>
+              </button>
+            </div>
           }
         />
 

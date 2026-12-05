@@ -579,6 +579,95 @@ export function translateCliffFields(input: {
   };
 }
 
+export function suppressContradictoryLagDrivers(
+  drivers: AnalyticsDriverItem[],
+): AnalyticsDriverItem[] {
+  const byFeatureOutcome = new Map<string, AnalyticsDriverItem[]>();
+  for (const d of drivers) {
+    const key = `${d.featureKey}::${d.outcomeKey}`;
+    const list = byFeatureOutcome.get(key) ?? [];
+    list.push(d);
+    byFeatureOutcome.set(key, list);
+  }
+
+  const suppressedIds = new Set<number>();
+  for (const group of byFeatureOutcome.values()) {
+    const hasBeneficial = group.some((d) => d.beneficialDirection === 'beneficial');
+    const hasDetrimental = group.some((d) => d.beneficialDirection === 'detrimental');
+    if (!hasBeneficial || !hasDetrimental) continue;
+
+    // Keep only entries matching the stronger statistical direction across lags
+    const sorted = [...group].sort((a, b) => {
+      const pDiff = a.pValue - b.pValue;
+      if (Math.abs(pDiff) > 1e-9) return pDiff;
+      return Math.abs(b.spearmanR) - Math.abs(a.spearmanR);
+    });
+    const winningDir = sorted[0].beneficialDirection;
+    for (const d of group) {
+      if (d.beneficialDirection !== winningDir) {
+        suppressedIds.add(d.id);
+      }
+    }
+  }
+
+  return drivers.filter((d) => !suppressedIds.has(d.id));
+}
+
+export function resolveHeadlineDriverConflicts(
+  positiveDrivers: AnalyticsDriverItem[],
+  negativeDrivers: AnalyticsDriverItem[],
+): {
+  positive: AnalyticsDriverItem[];
+  negative: AnalyticsDriverItem[];
+} {
+  const bestPositiveByFeature = new Map<string, AnalyticsDriverItem>();
+  for (const d of positiveDrivers) {
+    const prev = bestPositiveByFeature.get(d.featureKey);
+    if (
+      !prev ||
+      d.pValue < prev.pValue - 1e-9 ||
+      (Math.abs(d.pValue - prev.pValue) <= 1e-9 && Math.abs(d.spearmanR) > Math.abs(prev.spearmanR))
+    ) {
+      bestPositiveByFeature.set(d.featureKey, d);
+    }
+  }
+
+  const bestNegativeByFeature = new Map<string, AnalyticsDriverItem>();
+  for (const d of negativeDrivers) {
+    const prev = bestNegativeByFeature.get(d.featureKey);
+    if (
+      !prev ||
+      d.pValue < prev.pValue - 1e-9 ||
+      (Math.abs(d.pValue - prev.pValue) <= 1e-9 && Math.abs(d.spearmanR) > Math.abs(prev.spearmanR))
+    ) {
+      bestNegativeByFeature.set(d.featureKey, d);
+    }
+  }
+
+  const dropFromPositive = new Set<string>();
+  const dropFromNegative = new Set<string>();
+
+  for (const [featureKey, posBest] of bestPositiveByFeature.entries()) {
+    const negBest = bestNegativeByFeature.get(featureKey);
+    if (!negBest) continue;
+
+    const negWins =
+      negBest.pValue < posBest.pValue - 1e-9 ||
+      (Math.abs(negBest.pValue - posBest.pValue) <= 1e-9 &&
+        Math.abs(negBest.spearmanR) >= Math.abs(posBest.spearmanR));
+    if (negWins) {
+      dropFromPositive.add(featureKey);
+    } else {
+      dropFromNegative.add(featureKey);
+    }
+  }
+
+  return {
+    positive: positiveDrivers.filter((d) => !dropFromPositive.has(d.featureKey)),
+    negative: negativeDrivers.filter((d) => !dropFromNegative.has(d.featureKey)),
+  };
+}
+
 export function selectHighlightDrivers(
   drivers: AnalyticsDriverItem[],
   limit: number,

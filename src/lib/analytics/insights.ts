@@ -30,6 +30,8 @@ import {
   getStrengthBand,
   isOutcomeHigherBetter,
   isPositiveHabitEligible,
+  resolveHeadlineDriverConflicts,
+  suppressContradictoryLagDrivers,
   translateCliffFields,
   type AnalyticsCliffItem,
   type AnalyticsContrastItem,
@@ -424,8 +426,13 @@ export async function getInsightsData(): Promise<InsightsPayload> {
     };
   });
 
-  const behaviouralDrivers = drivers.filter((d) => d.scope === 'behavioural');
-  const environmentalDrivers = drivers.filter((d) => d.scope === 'environmental');
+  const cleanDrivers = suppressContradictoryLagDrivers(drivers);
+  const behaviouralDrivers = cleanDrivers.filter((d) => d.scope === 'behavioural');
+  const environmentalDrivers = cleanDrivers.filter((d) => d.scope === 'environmental');
+  const headlineResolved = resolveHeadlineDriverConflicts(
+    behaviouralDrivers.filter((d) => d.isPositiveEligible),
+    behaviouralDrivers.filter((d) => d.beneficialDirection === 'detrimental'),
+  );
 
   return {
     latestRun: latest
@@ -445,15 +452,13 @@ export async function getInsightsData(): Promise<InsightsPayload> {
     },
     todayScoreboard,
     recentShift,
-    drivers,
+    drivers: cleanDrivers,
     thresholdCliffs,
     groupContrasts,
     behavioural: {
       drivers: behaviouralDrivers,
-      positiveDrivers: behaviouralDrivers.filter((d) => d.isPositiveEligible),
-      negativeDrivers: behaviouralDrivers.filter(
-        (d) => d.beneficialDirection === 'detrimental',
-      ),
+      positiveDrivers: headlineResolved.positive,
+      negativeDrivers: headlineResolved.negative,
       thresholdCliffs: thresholdCliffs.filter((c) => c.scope === 'behavioural'),
       groupContrasts: groupContrasts.filter((g) => g.scope === 'behavioural'),
     },

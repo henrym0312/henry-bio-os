@@ -3,6 +3,7 @@ import { getDb } from '@/db';
 import {
   aiBriefings,
   dailyTaskMetrics,
+  lifeCaffeineLogs,
   medLogs,
   ouraDailyActivity,
   ouraDailyCardiovascularAge,
@@ -27,6 +28,7 @@ import {
   syncLogs,
   webhookSubscriptions,
 } from '@/db/schema';
+import { computeCaffeineAt } from '@/lib/analytics/caffeine-pk';
 import {
   computeBedtimePkForNight,
   computeSerumConcentrationAt,
@@ -172,7 +174,15 @@ export async function getCommandOverviewData(): Promise<CommandOverviewData> {
         .from(ouraRingBatteryLevel)
         .orderBy(desc(ouraRingBatteryLevel.timestampUnix))
         .limit(1),
-      db.select().from(ouraRingConfiguration).limit(1),
+      db
+        .select()
+        .from(ouraRingConfiguration)
+        .orderBy(
+          sql`${ouraRingConfiguration.setUpAt} DESC NULLS LAST`,
+          desc(ouraRingConfiguration.updatedAt),
+          desc(ouraRingConfiguration.id),
+        )
+        .limit(1),
       db.select().from(dailyTaskMetrics).orderBy(desc(dailyTaskMetrics.day)).limit(1),
       db.select().from(medLogs).orderBy(desc(medLogs.takenAt)).limit(30),
       buildDailyTelemetryMatrix(),
@@ -354,7 +364,9 @@ export interface SleepLabData {
     timestamp: string;
     elapsedMinutes: number;
     serumNgMl: number;
+    caffeineMg: number;
   }>;
+  bedtimeCaffeineMg: number;
   sleepDebt14d: {
     targetHoursPerNight: number;
     nightsEvaluated: number;
@@ -397,17 +409,26 @@ export async function getSleepLabData(selectedNightId?: string): Promise<SleepLa
 
     let bedtimePk: SleepLabData['bedtimePk'] = null;
     let nocturnalPkCurve: SleepLabData['nocturnalPkCurve'] = [];
+    let bedtimeCaffeineMg = 0;
 
     if (selected) {
       const startDt = new Date(selected.bedtimeStart);
       const endDt = new Date(selected.bedtimeEnd);
       const lookbackStart = new Date(startDt.getTime() - 72 * 3_600_000);
+      const caffeineLookbackStart = new Date(startDt.getTime() - 36 * 3_600_000);
 
-      const relevantMeds = await db
-        .select()
-        .from(medLogs)
-        .where(and(gte(medLogs.takenAt, lookbackStart), lte(medLogs.takenAt, endDt)))
-        .orderBy(desc(medLogs.takenAt));
+      const [relevantMeds, relevantCaffeine] = await Promise.all([
+        db
+          .select()
+          .from(medLogs)
+          .where(and(gte(medLogs.takenAt, lookbackStart), lte(medLogs.takenAt, endDt)))
+          .orderBy(desc(medLogs.takenAt)),
+        db
+          .select()
+          .from(lifeCaffeineLogs)
+          .where(and(gte(lifeCaffeineLogs.takenAt, caffeineLookbackStart), lte(lifeCaffeineLogs.takenAt, endDt)))
+          .orderBy(desc(lifeCaffeineLogs.takenAt)),
+      ]);
 
       const doses: MedDoseInput[] = relevantMeds.map((m) => ({
         id: m.id,
@@ -418,8 +439,17 @@ export async function getSleepLabData(selectedNightId?: string): Promise<SleepLa
         day: m.day,
       }));
 
+      const caffeineDoses = relevantCaffeine.map((c) => ({
+        mg: c.mg,
+        takenAt: c.takenAt,
+      }));
+
       bedtimePk = computeBedtimePkForNight(selected.bedtimeStart, doses);
-      nocturnalPkCurve = generatePkCurve(startDt, endDt, 15, doses);
+      bedtimeCaffeineMg = computeCaffeineAt(caffeineDoses, startDt);
+      nocturnalPkCurve = generatePkCurve(startDt, endDt, 15, doses).map((pt) => ({
+        ...pt,
+        caffeineMg: computeCaffeineAt(caffeineDoses, new Date(pt.timestamp)),
+      }));
     }
 
     // 14-day sleep debt accumulator (primary long_sleep per day vs 8.0h target)
@@ -482,6 +512,7 @@ export async function getSleepLabData(selectedNightId?: string): Promise<SleepLa
         : null,
       bedtimePk,
       nocturnalPkCurve,
+      bedtimeCaffeineMg,
       sleepDebt14d: {
         targetHoursPerNight,
         nightsEvaluated: recent14.length,
@@ -496,6 +527,7 @@ export async function getSleepLabData(selectedNightId?: string): Promise<SleepLa
       selectedNight: null,
       bedtimePk: null,
       nocturnalPkCurve: [],
+      bedtimeCaffeineMg: 0,
       sleepDebt14d: {
         targetHoursPerNight: 8,
         nightsEvaluated: 0,
@@ -680,7 +712,16 @@ export async function queryRawOuraTable(
       };
     }
     case 'ring_configuration': {
-      const rows = await db.select().from(ouraRingConfiguration).limit(pageSize).offset(offset);
+      const rows = await db
+        .select()
+        .from(ouraRingConfiguration)
+        .orderBy(
+          sql`${ouraRingConfiguration.setUpAt} DESC NULLS LAST`,
+          desc(ouraRingConfiguration.updatedAt),
+          desc(ouraRingConfiguration.id),
+        )
+        .limit(pageSize)
+        .offset(offset);
       return {
         rows: rows.map((r) => ({
           id: r.id,
