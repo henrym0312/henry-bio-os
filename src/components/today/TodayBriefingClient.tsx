@@ -557,10 +557,11 @@ export function TodayBriefingClient({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[#a1a1aa] inline-flex items-center gap-1.5">
                 <CreditCard className="w-3 h-3 text-[#71717a]" strokeWidth={1.5} aria-hidden="true" />
-                <span>Zable (Month)</span>
+                <span>Zable (Cycle)</span>
               </span>
               <span className="font-mono tabular-nums text-[#f4f4f5]">
                 {formatGbp(snapshot.finance.spending.zableMonthGbp)}
+                <span className="text-[#71717a]"> / £{snapshot.finance.spending.zableCapGbp ?? 200}</span>
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">

@@ -196,6 +196,9 @@ export interface HubSnapshot {
       todayGbp: number;
       monthTotalGbp: number;
       zableMonthGbp: number;
+      zableCycleStart: string;
+      zableCycleCount: number;
+      zableCapGbp: number;
       recentZable: Array<{ day: string; amountGbp: number; merchant: string }>;
     };
     gold: GoldSpotCache | null;
@@ -219,6 +222,20 @@ function formatHoursMinutes(sec: number): string {
   return `${h}h ${m}m`;
 }
 
+function getZableCycleStartDay(todayStr: string, paymentDay = 24): string {
+  const [yearStr, monthStr, dayStr] = todayStr.split('-');
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  if (day >= paymentDay) {
+    return `${year}-${pad2(month)}-${pad2(paymentDay)}`;
+  }
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevYear = month === 1 ? year - 1 : year;
+  return `${prevYear}-${pad2(prevMonth)}-${pad2(paymentDay)}`;
+}
+
 export async function getHubSnapshot(options?: {
   fuelLat?: number;
   fuelLon?: number;
@@ -230,6 +247,9 @@ export async function getHubSnapshot(options?: {
   const sevenDaysAgoStr = toLondonDay(new Date(now.getTime() - 7 * 86_400_000));
   const threeDaysAgo = new Date(now.getTime() - 72 * 3_600_000);
   const monthPrefix = todayStr.slice(0, 7);
+  const monthStartStr = `${monthPrefix}-01`;
+  const zableCycleStartStr = getZableCycleStartDay(todayStr, 24);
+  const spendQueryStartStr = zableCycleStartStr < monthStartStr ? zableCycleStartStr : monthStartStr;
 
   const londonTime = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/London',
@@ -307,7 +327,7 @@ export async function getHubSnapshot(options?: {
     db
       .select()
       .from(lifeSpendingTx)
-      .where(sql`${lifeSpendingTx.day} LIKE ${`${monthPrefix}%`}`)
+      .where(gte(lifeSpendingTx.day, spendQueryStartStr))
       .orderBy(desc(lifeSpendingTx.occurredAt)),
     getSleepAndAlertsOverview().catch(() => ({ alerts: [] })),
   ]);
@@ -522,13 +542,15 @@ export async function getHubSnapshot(options?: {
   let todaySpendGbp = 0;
   let monthTotalGbp = 0;
   let zableMonthGbp = 0;
+  let zableCycleCount = 0;
   const recentZable: Array<{ day: string; amountGbp: number; merchant: string }> = [];
 
   for (const tx of monthSpendRows) {
-    monthTotalGbp += tx.amountGbp;
+    if (tx.day >= monthStartStr) monthTotalGbp += tx.amountGbp;
     if (tx.day === todayStr) todaySpendGbp += tx.amountGbp;
-    if (tx.source === 'zable') {
+    if (tx.source === 'zable' && tx.day >= zableCycleStartStr) {
       zableMonthGbp += tx.amountGbp;
+      zableCycleCount += 1;
       if (recentZable.length < 10) {
         recentZable.push({ day: tx.day, amountGbp: tx.amountGbp, merchant: tx.merchant });
       }
@@ -632,6 +654,9 @@ export async function getHubSnapshot(options?: {
         todayGbp: Math.round(todaySpendGbp * 100) / 100,
         monthTotalGbp: Math.round(monthTotalGbp * 100) / 100,
         zableMonthGbp: Math.round(zableMonthGbp * 100) / 100,
+        zableCycleStart: zableCycleStartStr,
+        zableCycleCount,
+        zableCapGbp: 200,
         recentZable,
       },
       gold: goldCache,
