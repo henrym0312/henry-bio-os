@@ -7,6 +7,9 @@ import {
   submitDailyCheckIn,
   submitQuickCaffeine,
 } from '@/app/log/actions';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Surface } from '@/components/ui/Surface';
 import type { QuickLogInitialState } from '@/lib/life/quick-log';
 import { cn } from '@/lib/utils';
 
@@ -31,12 +34,14 @@ function formatLondonTime(iso: string): string {
 }
 
 function ScoreButtonRow({
+  id,
   label,
   lowHint,
   highHint,
   value,
   onChange,
 }: {
+  id: string;
   label: string;
   lowHint: string;
   highHint: string;
@@ -44,27 +49,36 @@ function ScoreButtonRow({
   onChange: (next: number) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <fieldset className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-medium text-[#F5F5F7]">{label}</span>
-        <span className="text-xs font-mono tabular-nums text-[#0A84FF] font-semibold">
+        <legend id={id} className="text-sm font-medium text-[#f4f4f5]">
+          {label}
+        </legend>
+        <span className="text-xs font-mono tabular-nums text-[#93c5fd] font-semibold">
           {value} / 10
         </span>
       </div>
 
-      <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+      <div
+        role="radiogroup"
+        aria-labelledby={id}
+        className="grid grid-cols-5 sm:grid-cols-10 gap-1.5"
+      >
         {SCALE_1_TO_10.map((num) => {
           const selected = value === num;
           return (
             <button
               key={num}
               type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={`${label}: ${num} of 10`}
               onClick={() => onChange(num)}
               className={cn(
-                'min-h-[46px] rounded-lg border text-sm font-mono tabular-nums font-semibold transition-colors cursor-pointer',
+                'min-h-[44px] rounded-lg border text-sm font-mono tabular-nums font-semibold transition-[background-color,border-color,color] duration-150 cursor-pointer',
                 selected
-                  ? 'bg-[#0A84FF] text-white border-[#0A84FF]'
-                  : 'bg-[#1C1C1E] text-[#D1D1D6] border-white/[0.1] hover:border-white/[0.25]',
+                  ? 'bg-[#93c5fd] text-[#09090b] border-[#93c5fd]'
+                  : 'bg-[#16181c] text-[#f4f4f5] border-white/[0.1] hover:bg-[#1c1f24] hover:border-white/[0.2]',
               )}
             >
               {num}
@@ -73,11 +87,11 @@ function ScoreButtonRow({
         })}
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-[#8E8E93]">
-        <span>1 {lowHint}</span>
-        <span>10 {highHint}</span>
+      <div className="flex items-center justify-between text-[11px] text-[#71717a]">
+        <span>1 — {lowHint}</span>
+        <span>10 — {highHint}</span>
       </div>
-    </div>
+    </fieldset>
   );
 }
 
@@ -160,36 +174,32 @@ export function QuickLogClient({
 
   return (
     <div className="max-w-2xl mx-auto space-y-5">
-      {/* Header */}
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <PlusCircle className="w-5 h-5 text-[#0A84FF]" />
-            <h1 className="text-xl font-semibold tracking-tight text-[#F5F5F7]">
-              Quick Log
-            </h1>
-          </div>
-          <p className="text-xs text-[#8E8E93] mt-0.5">
-            Fast mobile entry for daily caffeine and subjective state.
-          </p>
-        </div>
-
-        <span className="px-2.5 py-1 rounded-md bg-[#141416] border border-white/[0.08] text-xs font-mono tabular-nums text-[#D1D1D6]">
-          {initialState.todayDay}
-        </span>
-      </div>
+      <SectionHeader
+        as="h1"
+        title="Quick Log"
+        icon={<PlusCircle className="w-5 h-5 text-[#93c5fd]" strokeWidth={1.5} aria-hidden="true" />}
+        subtitle="Fast mobile entry for daily caffeine and subjective state."
+        actions={
+          <span className="px-2.5 py-1 rounded-lg bg-[#111214] border border-white/[0.08] text-xs font-mono tabular-nums text-[#f4f4f5]">
+            {initialState.todayDay}
+          </span>
+        }
+      />
 
       {/* Card 1: Quick Caffeine */}
-      <section className="rounded-xl bg-[#141416] border border-white/[0.08] p-5 space-y-4">
+      <Surface variant="primary" padding="md" className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Coffee className="w-4 h-4 text-[#FF9F0A]" />
-            <h2 className="text-sm font-semibold text-[#F5F5F7]">
+            <Coffee className="w-4 h-4 text-amber-300" strokeWidth={1.5} aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[#f4f4f5]">
               Quick Caffeine
             </h2>
           </div>
           {caffeinePending && (
-            <Loader2 className="w-4 h-4 animate-spin text-[#0A84FF]" />
+            <span aria-live="polite" className="inline-flex items-center gap-1.5 text-xs font-mono text-[#93c5fd]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.5} aria-hidden="true" />
+              Saving…
+            </span>
           )}
         </div>
 
@@ -200,12 +210,12 @@ export function QuickLogClient({
             onClick={() =>
               handleQuickCaffeine(150, 'americano', 'Black Americano')
             }
-            className="min-h-[56px] px-4 py-3 rounded-xl bg-[#1C1C1E] border border-white/[0.12] hover:border-[#0A84FF]/60 active:bg-[#0A84FF]/15 text-left transition-colors disabled:opacity-60 cursor-pointer flex items-center justify-between gap-3"
+            className="min-h-[54px] px-4 py-3 rounded-lg bg-[#16181c] border border-white/[0.1] hover:bg-[#1c1f24] hover:border-[#93c5fd]/45 text-left transition-colors duration-150 disabled:opacity-60 cursor-pointer flex items-center justify-between gap-3"
           >
-            <span className="text-sm font-semibold text-[#F5F5F7]">
+            <span className="text-sm font-semibold text-[#f4f4f5]">
               Black Americano · 150 mg
             </span>
-            <span className="text-xs font-mono text-[#0A84FF]">+ Log</span>
+            <span className="text-xs font-mono text-[#93c5fd] shrink-0">+ Log</span>
           </button>
 
           <button
@@ -214,31 +224,31 @@ export function QuickLogClient({
             onClick={() =>
               handleQuickCaffeine(75, 'espresso', 'Single Espresso')
             }
-            className="min-h-[56px] px-4 py-3 rounded-xl bg-[#1C1C1E] border border-white/[0.12] hover:border-[#0A84FF]/60 active:bg-[#0A84FF]/15 text-left transition-colors disabled:opacity-60 cursor-pointer flex items-center justify-between gap-3"
+            className="min-h-[54px] px-4 py-3 rounded-lg bg-[#16181c] border border-white/[0.1] hover:bg-[#1c1f24] hover:border-[#93c5fd]/45 text-left transition-colors duration-150 disabled:opacity-60 cursor-pointer flex items-center justify-between gap-3"
           >
-            <span className="text-sm font-semibold text-[#F5F5F7]">
+            <span className="text-sm font-semibold text-[#f4f4f5]">
               Single Espresso · 75 mg
             </span>
-            <span className="text-xs font-mono text-[#0A84FF]">+ Log</span>
+            <span className="text-xs font-mono text-[#93c5fd] shrink-0">+ Log</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 pt-1">
-          <div className="rounded-lg bg-[#1C1C1E]/60 border border-white/[0.06] px-3.5 py-2.5">
-            <div className="text-[11px] text-[#8E8E93]">Logged Today</div>
-            <div className="text-base font-mono tabular-nums font-semibold text-[#F5F5F7] mt-0.5">
+        <div className="grid grid-cols-2 gap-3 pt-0.5">
+          <div className="rounded-lg bg-[#16181c] border border-white/[0.06] px-3.5 py-2.5">
+            <div className="text-[11px] text-[#a1a1aa]">Logged Today</div>
+            <div className="text-base font-mono tabular-nums font-semibold text-[#f4f4f5] mt-0.5">
               {todayTotalMg} mg
             </div>
           </div>
 
-          <div className="rounded-lg bg-[#1C1C1E]/60 border border-white/[0.06] px-3.5 py-2.5">
-            <div className="text-[11px] text-[#8E8E93]">
+          <div className="rounded-lg bg-[#16181c] border border-white/[0.06] px-3.5 py-2.5">
+            <div className="text-[11px] text-[#a1a1aa]">
               Estimated at Bedtime (23:00)
             </div>
             <div
               className={cn(
                 'text-base font-mono tabular-nums font-semibold mt-0.5',
-                bedtimeMg > 50 ? 'text-[#FF9F0A]' : 'text-[#30D158]',
+                bedtimeMg > 50 ? 'text-amber-300' : 'text-emerald-300',
               )}
             >
               {bedtimeMg} mg
@@ -246,137 +256,162 @@ export function QuickLogClient({
           </div>
         </div>
 
-        {caffeineMsg && (
-          <div className="rounded-lg bg-[#30D158]/10 border border-[#30D158]/30 px-3 py-2 text-xs text-[#30D158] flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{caffeineMsg}</span>
-          </div>
-        )}
-        {caffeineErr && (
-          <div className="rounded-lg bg-[#FF453A]/10 border border-[#FF453A]/35 px-3 py-2 text-xs text-[#FF453A]">
-            {caffeineErr}
-          </div>
-        )}
+        <div aria-live="polite" className="space-y-2">
+          {caffeineMsg && (
+            <div className="rounded-lg bg-emerald-400/10 border border-emerald-400/25 px-3 py-2 text-xs text-emerald-300 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              <span>{caffeineMsg}</span>
+            </div>
+          )}
+          {caffeineErr && (
+            <div role="alert" className="rounded-lg bg-rose-400/10 border border-rose-400/30 px-3 py-2 text-xs text-rose-300">
+              {caffeineErr}
+            </div>
+          )}
+        </div>
 
         {recentEntries.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-1">
             {recentEntries.map((entry) => (
               <span
                 key={entry.id}
-                className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded bg-[#1C1C1E] border border-white/[0.08] text-[#8E8E93]"
+                className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-[#16181c] border border-white/[0.08] text-[#a1a1aa]"
               >
                 {formatLondonTime(entry.takenAtIso)} · {entry.mg} mg ({entry.source})
               </span>
             ))}
           </div>
         )}
-      </section>
+      </Surface>
 
       {/* Card 2: Daily Check-In */}
-      <form
-        onSubmit={handleSaveCheckIn}
-        className="rounded-xl bg-[#141416] border border-white/[0.08] p-5 space-y-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-[#F5F5F7]">
-            Daily Check-In
-          </h2>
-          {loggedToday && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Logged for today
-            </span>
-          )}
-        </div>
-
-        <ScoreButtonRow
-          label="Physical Energy"
-          lowHint="Exhausted"
-          highHint="High energy"
-          value={energy}
-          onChange={setEnergy}
-        />
-
-        <ScoreButtonRow
-          label="Mental Focus"
-          lowHint="Foggy"
-          highHint="Locked in"
-          value={mentalFocus}
-          onChange={setMentalFocus}
-        />
-
-        <ScoreButtonRow
-          label="Mood & Calm"
-          lowHint="Tense"
-          highHint="Calm & steady"
-          value={moodCalm}
-          onChange={setMoodCalm}
-        />
-
-        <div className="space-y-2">
-          <div className="text-sm font-medium text-[#F5F5F7]">
-            Social Bandwidth
+      <Surface variant="primary" padding="md">
+        <form onSubmit={handleSaveCheckIn} className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[#f4f4f5]">
+              Daily Check-In
+            </h2>
+            {loggedToday && (
+              <StatusBadge tone="emerald" mono={false}>
+                Logged for today
+              </StatusBadge>
+            )}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {SOCIAL_BANDWIDTH_OPTIONS.map((opt) => {
-              const selected = socialBandwidth === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setSocialBandwidth(opt.value)}
-                  className={cn(
-                    'min-h-[52px] px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer',
-                    selected
-                      ? 'bg-[#0A84FF]/20 border-[#0A84FF] text-[#F5F5F7]'
-                      : 'bg-[#1C1C1E] border-white/[0.1] text-[#D1D1D6] hover:border-white/[0.25]',
-                  )}
-                >
-                  <div className="text-xs font-semibold">{opt.label}</div>
-                  <div className="text-[11px] text-[#8E8E93] mt-0.5">
-                    {opt.detail}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
 
-        <div>
-          <label className="block text-xs font-medium text-[#8E8E93] mb-1.5">
-            Optional Note
-          </label>
-          <input
-            type="text"
-            maxLength={280}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Late coffee, stressful deadline, gym PR..."
-            className="w-full min-h-[44px] rounded-lg bg-[#1C1C1E] border border-white/[0.12] px-3 py-2 text-sm text-[#F5F5F7] placeholder:text-[#8E8E93]/60 focus:outline-none focus:border-[#0A84FF]"
+          <ScoreButtonRow
+            id="score-physical-energy"
+            label="Physical Energy"
+            lowHint="Exhausted"
+            highHint="High energy"
+            value={energy}
+            onChange={setEnergy}
           />
-        </div>
 
-        {checkInSavedMsg && (
-          <div className="rounded-lg bg-[#30D158]/10 border border-[#30D158]/35 px-3 py-2.5 text-xs text-[#30D158] flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{checkInSavedMsg}</span>
-          </div>
-        )}
-        {checkInErr && (
-          <div className="rounded-lg bg-[#FF453A]/10 border border-[#FF453A]/35 px-3 py-2.5 text-xs text-[#FF453A]">
-            {checkInErr}
-          </div>
-        )}
+          <ScoreButtonRow
+            id="score-mental-focus"
+            label="Mental Focus"
+            lowHint="Foggy"
+            highHint="Locked in"
+            value={mentalFocus}
+            onChange={setMentalFocus}
+          />
 
-        <button
-          type="submit"
-          disabled={checkInPending}
-          className="w-full min-h-[52px] rounded-xl bg-[#0A84FF] text-white text-sm font-semibold hover:bg-[#0A84FF]/90 disabled:opacity-60 transition-colors cursor-pointer flex items-center justify-center gap-2"
-        >
-          {checkInPending && <Loader2 className="w-4 h-4 animate-spin" />}
-          <span>{loggedToday ? 'Update Check-In' : 'Save Check-In'}</span>
-        </button>
-      </form>
+          <ScoreButtonRow
+            id="score-mood-calm"
+            label="Mood & Calm"
+            lowHint="Tense"
+            highHint="Calm & steady"
+            value={moodCalm}
+            onChange={setMoodCalm}
+          />
+
+          <fieldset className="space-y-2">
+            <legend id="social-bandwidth-legend" className="text-sm font-medium text-[#f4f4f5]">
+              Social Bandwidth
+            </legend>
+            <div
+              role="radiogroup"
+              aria-labelledby="social-bandwidth-legend"
+              className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+            >
+              {SOCIAL_BANDWIDTH_OPTIONS.map((opt) => {
+                const selected = socialBandwidth === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setSocialBandwidth(opt.value)}
+                    className={cn(
+                      'min-h-[52px] px-3 py-2 rounded-lg border text-left transition-colors duration-150 cursor-pointer',
+                      selected
+                        ? 'bg-sky-300/15 border-[#93c5fd]/60 text-[#f4f4f5]'
+                        : 'bg-[#16181c] border-white/[0.1] text-[#a1a1aa] hover:bg-[#1c1f24] hover:border-white/[0.2]',
+                    )}
+                  >
+                    <div className="text-xs font-semibold text-[#f4f4f5]">{opt.label}</div>
+                    <div className="text-[11px] text-[#a1a1aa] mt-0.5">
+                      {opt.detail}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <div>
+            <label
+              htmlFor="quick-log-notes"
+              className="block text-xs font-medium text-[#a1a1aa] mb-1.5"
+            >
+              Optional Note
+            </label>
+            <input
+              id="quick-log-notes"
+              name="notes"
+              type="text"
+              autoComplete="off"
+              maxLength={280}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="e.g. Late coffee, stressful deadline, gym PR…"
+              className="w-full min-h-[44px] rounded-lg bg-[#16181c] border border-white/[0.12] px-3 py-2 text-sm text-[#f4f4f5] placeholder:text-[#71717a] focus-visible:outline-2 focus-visible:outline-[#93c5fd]/80"
+            />
+          </div>
+
+          <div aria-live="polite" className="space-y-2">
+            {checkInSavedMsg && (
+              <div className="rounded-lg bg-emerald-400/10 border border-emerald-400/25 px-3 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                <span>{checkInSavedMsg}</span>
+              </div>
+            )}
+            {checkInErr && (
+              <div role="alert" className="rounded-lg bg-rose-400/10 border border-rose-400/30 px-3 py-2.5 text-xs text-rose-300">
+                {checkInErr}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={checkInPending}
+            className="w-full min-h-[48px] rounded-lg bg-[#93c5fd] text-[#09090b] text-sm font-semibold hover:bg-[#bfdbfe] disabled:opacity-60 transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2"
+          >
+            {checkInPending && (
+              <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" strokeWidth={1.75} aria-hidden="true" />
+            )}
+            <span>
+              {checkInPending
+                ? 'Saving Check-In…'
+                : loggedToday
+                  ? 'Update Check-In'
+                  : 'Save Check-In'}
+            </span>
+          </button>
+        </form>
+      </Surface>
     </div>
   );
 }

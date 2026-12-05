@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   CartesianGrid,
   ComposedChart,
@@ -11,7 +12,23 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowRight, ScatterChart as ScatterIcon } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  RefreshCw,
+  ScatterChart as ScatterIcon,
+} from 'lucide-react';
+import {
+  CHART_AXIS_STROKE,
+  CHART_COLORS,
+  CHART_GRID_STROKE,
+  CHART_TICK_FILL,
+  CHART_TOOLTIP_STYLE,
+} from '@/components/ui/ChartTheme';
+import { MetricTile } from '@/components/ui/MetricTile';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Surface } from '@/components/ui/Surface';
 import type {
   CorrelationLag,
   CorrelationPreset,
@@ -41,12 +58,12 @@ const DOMAIN_LABELS: Record<string, string> = {
   tasks: 'Reminders Task Velocity',
 };
 
-function rBadgeColor(r: number | null): string {
-  if (r === null) return 'text-[#8E8E93] bg-[#1C1C1E]';
+function rTone(r: number | null): 'emerald' | 'ice' | 'neutral' {
+  if (r === null) return 'neutral';
   const abs = Math.abs(r);
-  if (abs >= 0.5) return 'text-[#30D158] bg-[#30D158]/15';
-  if (abs >= 0.25) return 'text-[#0A84FF] bg-[#0A84FF]/15';
-  return 'text-[#8E8E93] bg-[#1C1C1E]';
+  if (abs >= 0.5) return 'emerald';
+  if (abs >= 0.25) return 'ice';
+  return 'neutral';
 }
 
 export function CorrelationsClient({
@@ -54,6 +71,9 @@ export function CorrelationsClient({
 }: {
   initialData: CorrelationsApiPayload;
 }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
   const [xKey, setXKey] = useState(initialData.primary.xKey);
   const [yKey, setYKey] = useState(initialData.primary.yKey);
   const [windowVal, setWindowVal] = useState<CorrelationWindow>(
@@ -62,6 +82,25 @@ export function CorrelationsClient({
   const [lag, setLag] = useState<CorrelationLag>(initialData.primary.lag);
   const [data, setData] = useState<CorrelationsApiPayload>(initialData);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const isFirstMount = useRef(true);
+
+  const syncUrlParams = useCallback(
+    (
+      nextX: string,
+      nextY: string,
+      nextWindow: CorrelationWindow,
+      nextLag: CorrelationLag,
+    ) => {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set('x', nextX);
+      params.set('y', nextY);
+      params.set('window', nextWindow);
+      params.set('lag', String(nextLag));
+      router.replace(`/correlations?${params.toString()}`, { scroll: false });
+    },
+    [router, searchParams],
+  );
 
   const fetchCorrelation = useCallback(
     async (
@@ -69,8 +108,10 @@ export function CorrelationsClient({
       nextY: string,
       nextWindow: CorrelationWindow,
       nextLag: CorrelationLag,
+      signal?: AbortSignal,
     ) => {
       setLoading(true);
+      setErrorMsg(null);
       try {
         const params = new URLSearchParams({
           x: nextX,
@@ -79,11 +120,21 @@ export function CorrelationsClient({
           lag: String(nextLag),
           presets: 'true',
         });
-        const res = await fetch(`/api/analytics/correlations?${params.toString()}`);
-        if (res.ok) {
-          const json = (await res.json()) as CorrelationsApiPayload;
-          setData(json);
+        const res = await fetch(`/api/analytics/correlations?${params.toString()}`, {
+          signal,
+        });
+        if (!res.ok) {
+          throw new Error(`Correlation analysis failed (HTTP ${res.status}).`);
         }
+        const json = (await res.json()) as CorrelationsApiPayload;
+        setData(json);
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'Unable to compute correlation pair.',
+        );
       } finally {
         setLoading(false);
       }
@@ -92,16 +143,15 @@ export function CorrelationsClient({
   );
 
   useEffect(() => {
-    if (
-      xKey === initialData.primary.xKey &&
-      yKey === initialData.primary.yKey &&
-      windowVal === initialData.primary.window &&
-      lag === initialData.primary.lag
-    ) {
+    if (isFirstMount.current) {
+      isFirstMount.current = false;
       return;
     }
-    void fetchCorrelation(xKey, yKey, windowVal, lag);
-  }, [xKey, yKey, windowVal, lag, fetchCorrelation, initialData.primary]);
+    const controller = new AbortController();
+    syncUrlParams(xKey, yKey, windowVal, lag);
+    void fetchCorrelation(xKey, yKey, windowVal, lag, controller.signal);
+    return () => controller.abort();
+  }, [xKey, yKey, windowVal, lag, fetchCorrelation, syncUrlParams]);
 
   const groupedCatalogue = useMemo(() => {
     const groups = new Map<string, MetricDefinition[]>();
@@ -128,181 +178,221 @@ export function CorrelationsClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#F5F5F7]">
-            Cross-Domain Correlation Lab
-          </h1>
-          <p className="text-xs text-[#8E8E93] mt-0.5">
-            Pearson linear correlation (`r`), OLS regression slope, and multi-day lag explorer across Oura, Pharmacokinetics, Workouts, and Reminders.
-          </p>
-        </div>
-        <div className="text-xs font-mono tabular-nums text-[#8E8E93]">
-          Warehouse Days: <span className="text-[#F5F5F7]">{data.totalDaysTracked}</span>
-        </div>
-      </div>
+      <SectionHeader
+        as="h1"
+        title="Cross-Domain Correlation Lab"
+        subtitle={
+          <>
+            Pearson linear correlation (
+            <code translate="no" className="font-mono text-[#f4f4f5]">
+              r
+            </code>
+            ), OLS regression slope, and multi-day lag explorer across Oura, Pharmacokinetics, Workouts, and Reminders.
+          </>
+        }
+        actions={
+          <span className="px-2.5 py-1.5 rounded-lg bg-[#111214] border border-white/[0.08] text-xs font-mono tabular-nums text-[#a1a1aa]">
+            Warehouse Days: <span className="text-[#f4f4f5]">{data.totalDaysTracked}</span>
+          </span>
+        }
+      />
 
       {/* Interactive Controls */}
-      <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
-        <div className="lg:col-span-4">
-          <label className="block text-[11px] uppercase tracking-wider text-[#8E8E93] mb-1.5">
-            X-Axis Predictor
-          </label>
-          <select
-            value={xKey}
-            onChange={(e) => setXKey(e.target.value)}
-            className="w-full rounded-lg bg-[#1C1C1E] border border-white/[0.12] px-3 py-2 text-xs text-[#F5F5F7] focus:outline-none focus:border-[#0A84FF]"
-          >
-            {groupedCatalogue.map(([domain, defs]) => (
-              <optgroup key={domain} label={DOMAIN_LABELS[domain] ?? domain}>
-                {defs.map((d) => (
-                  <option key={d.key} value={d.key}>
-                    {d.label} ({d.unit})
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
+      <Surface variant="primary" padding="md">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-end">
+          <div className="lg:col-span-4 min-w-0">
+            <label
+              htmlFor="corr-x-select"
+              className="block text-[11px] uppercase tracking-wider font-medium text-[#a1a1aa] mb-1.5"
+            >
+              X-Axis Predictor
+            </label>
+            <select
+              id="corr-x-select"
+              name="xPredictor"
+              value={xKey}
+              onChange={(e) => setXKey(e.target.value)}
+              className="w-full rounded-lg bg-[#16181c] border border-white/[0.12] px-3 py-2 text-xs text-[#f4f4f5] focus-visible:outline-2 focus-visible:outline-[#93c5fd]/80"
+            >
+              {groupedCatalogue.map(([domain, defs]) => (
+                <optgroup key={domain} label={DOMAIN_LABELS[domain] ?? domain}>
+                  {defs.map((d) => (
+                    <option key={d.key} value={d.key}>
+                      {d.label} ({d.unit})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
 
-        <div className="lg:col-span-4">
-          <label className="block text-[11px] uppercase tracking-wider text-[#8E8E93] mb-1.5">
-            Y-Axis Outcome
-          </label>
-          <select
-            value={yKey}
-            onChange={(e) => setYKey(e.target.value)}
-            className="w-full rounded-lg bg-[#1C1C1E] border border-white/[0.12] px-3 py-2 text-xs text-[#F5F5F7] focus:outline-none focus:border-[#0A84FF]"
-          >
-            {groupedCatalogue.map(([domain, defs]) => (
-              <optgroup key={domain} label={DOMAIN_LABELS[domain] ?? domain}>
-                {defs.map((d) => (
-                  <option key={d.key} value={d.key}>
-                    {d.label} ({d.unit})
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
+          <div className="lg:col-span-4 min-w-0">
+            <label
+              htmlFor="corr-y-select"
+              className="block text-[11px] uppercase tracking-wider font-medium text-[#a1a1aa] mb-1.5"
+            >
+              Y-Axis Outcome
+            </label>
+            <select
+              id="corr-y-select"
+              name="yOutcome"
+              value={yKey}
+              onChange={(e) => setYKey(e.target.value)}
+              className="w-full rounded-lg bg-[#16181c] border border-white/[0.12] px-3 py-2 text-xs text-[#f4f4f5] focus-visible:outline-2 focus-visible:outline-[#93c5fd]/80"
+            >
+              {groupedCatalogue.map(([domain, defs]) => (
+                <optgroup key={domain} label={DOMAIN_LABELS[domain] ?? domain}>
+                  {defs.map((d) => (
+                    <option key={d.key} value={d.key}>
+                      {d.label} ({d.unit})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
 
-        <div className="lg:col-span-2">
-          <span className="block text-[11px] uppercase tracking-wider text-[#8E8E93] mb-1.5">
-            Date Window
-          </span>
-          <div className="grid grid-cols-4 rounded-lg bg-[#1C1C1E] p-0.5 border border-white/[0.08]">
-            {(['30d', '90d', '365d', 'all'] as const).map((w) => (
-              <button
-                key={w}
-                type="button"
-                onClick={() => setWindowVal(w)}
-                className={cn(
-                  'py-1.5 text-[11px] font-mono rounded-md transition-colors',
-                  windowVal === w
-                    ? 'bg-[#0A84FF] text-white font-medium'
-                    : 'text-[#8E8E93] hover:text-[#F5F5F7]',
-                )}
-              >
-                {w === 'all' ? 'All' : w}
-              </button>
-            ))}
+          <div className="lg:col-span-2">
+            <span className="block text-[11px] uppercase tracking-wider font-medium text-[#a1a1aa] mb-1.5">
+              Date Window
+            </span>
+            <div
+              role="group"
+              aria-label="Correlation date window"
+              className="grid grid-cols-4 rounded-lg bg-[#16181c] p-1 border border-white/[0.08]"
+            >
+              {(['30d', '90d', '365d', 'all'] as const).map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  aria-pressed={windowVal === w}
+                  onClick={() => setWindowVal(w)}
+                  className={cn(
+                    'py-1 text-[11px] font-mono rounded-md transition-colors duration-150 cursor-pointer',
+                    windowVal === w
+                      ? 'bg-[#93c5fd] text-[#09090b] font-semibold'
+                      : 'text-[#a1a1aa] hover:text-[#f4f4f5]',
+                  )}
+                >
+                  {w === 'all' ? 'All' : w}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-2">
+            <span className="block text-[11px] uppercase tracking-wider font-medium text-[#a1a1aa] mb-1.5">
+              Outcome Lag
+            </span>
+            <div
+              role="group"
+              aria-label="Correlation outcome lag"
+              className="grid grid-cols-3 rounded-lg bg-[#16181c] p-1 border border-white/[0.08]"
+            >
+              {([0, 1, 2] as const).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  aria-pressed={lag === l}
+                  onClick={() => setLag(l)}
+                  className={cn(
+                    'py-1 text-[11px] font-mono rounded-md transition-colors duration-150 cursor-pointer',
+                    lag === l
+                      ? 'bg-[#93c5fd] text-[#09090b] font-semibold'
+                      : 'text-[#a1a1aa] hover:text-[#f4f4f5]',
+                  )}
+                >
+                  +{l}d
+                </button>
+              ))}
+            </div>
           </div>
         </div>
+      </Surface>
 
-        <div className="lg:col-span-2">
-          <span className="block text-[11px] uppercase tracking-wider text-[#8E8E93] mb-1.5">
-            Outcome Lag
-          </span>
-          <div className="grid grid-cols-3 rounded-lg bg-[#1C1C1E] p-0.5 border border-white/[0.08]">
-            {([0, 1, 2] as const).map((l) => (
-              <button
-                key={l}
-                type="button"
-                onClick={() => setLag(l)}
-                className={cn(
-                  'py-1.5 text-[11px] font-mono rounded-md transition-colors',
-                  lag === l
-                    ? 'bg-[#0A84FF] text-white font-medium'
-                    : 'text-[#8E8E93] hover:text-[#F5F5F7]',
-                )}
-              >
-                +{l}d
-              </button>
-            ))}
+      {errorMsg && (
+        <Surface variant="rose" padding="sm" className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-rose-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <span>{errorMsg}</span>
           </div>
-        </div>
-      </div>
+          <button
+            type="button"
+            onClick={() => void fetchCorrelation(xKey, yKey, windowVal, lag)}
+            className="px-2.5 py-1 rounded-md bg-[#16181c] border border-white/[0.12] text-xs text-[#f4f4f5] hover:bg-[#1c1f24] cursor-pointer"
+          >
+            Retry
+          </button>
+        </Surface>
+      )}
 
       {/* Statistical Summary Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-3.5">
-          <span className="text-[11px] text-[#8E8E93]">Pearson r</span>
-          <p className="text-xl font-semibold font-mono tabular-nums mt-1 text-[#F5F5F7]">
-            {primary.r !== null ? primary.r.toFixed(3) : '—'}
-          </p>
-        </div>
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-3.5">
-          <span className="text-[11px] text-[#8E8E93]">Variance (R²)</span>
-          <p className="text-xl font-semibold font-mono tabular-nums mt-1 text-[#F5F5F7]">
-            {primary.rSquared !== null ? `${(primary.rSquared * 100).toFixed(1)}%` : '—'}
-          </p>
-        </div>
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-3.5">
-          <span className="text-[11px] text-[#8E8E93]">Sample Size (n)</span>
-          <p className="text-xl font-semibold font-mono tabular-nums mt-1 text-[#F5F5F7]">
-            {primary.n}
-          </p>
-        </div>
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-3.5">
-          <span className="text-[11px] text-[#8E8E93]">Regression Slope</span>
-          <p className="text-xl font-semibold font-mono tabular-nums mt-1 text-[#30D158]">
-            {primary.slope !== null ? primary.slope.toFixed(3) : '—'}
-          </p>
-        </div>
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-3.5 col-span-2 sm:col-span-1">
-          <span className="text-[11px] text-[#8E8E93]">Approx p-value</span>
-          <p className="text-xl font-semibold font-mono tabular-nums mt-1 text-[#0A84FF]">
-            {primary.pValueApprox !== null ? primary.pValueApprox.toFixed(4) : '—'}
-          </p>
-        </div>
-      </div>
+      <section aria-label="Statistical fit summary" className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <MetricTile
+          label="Pearson r"
+          value={primary.r !== null ? primary.r.toFixed(3) : '—'}
+        />
+        <MetricTile
+          label="Variance (R²)"
+          value={primary.rSquared !== null ? `${(primary.rSquared * 100).toFixed(1)}%` : '—'}
+        />
+        <MetricTile label="Sample Size (n)" value={primary.n} />
+        <MetricTile
+          label="Regression Slope"
+          value={primary.slope !== null ? primary.slope.toFixed(3) : '—'}
+          valueClassName="text-emerald-300"
+        />
+        <MetricTile
+          label="Approx p-value"
+          value={primary.pValueApprox !== null ? primary.pValueApprox.toFixed(4) : '—'}
+          valueClassName="text-[#93c5fd]"
+          className="col-span-2 sm:col-span-1"
+        />
+      </section>
 
       {/* Scatter Plot + Regression Line */}
-      <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
-            <h2 className="text-sm font-semibold text-[#F5F5F7] flex items-center gap-2">
-              <ScatterIcon className="w-4 h-4 text-[#0A84FF]" />
-              {primary.xLabel} vs. {primary.yLabel}
-              {lag > 0 ? ` (+${lag}d Lag)` : ''}
-            </h2>
-            {primary.slope !== null && primary.intercept !== null && (
-              <p className="text-xs font-mono tabular-nums text-[#8E8E93] mt-0.5">
+      <Surface variant="primary" padding="md">
+        <SectionHeader
+          title={`${primary.xLabel} vs. ${primary.yLabel}${lag > 0 ? ` (+${lag}d Lag)` : ''}`}
+          icon={<ScatterIcon className="w-4 h-4 text-[#93c5fd]" strokeWidth={1.5} aria-hidden="true" />}
+          subtitle={
+            primary.slope !== null && primary.intercept !== null ? (
+              <span className="font-mono tabular-nums">
                 ŷ = {primary.slope.toFixed(4)}x {primary.intercept >= 0 ? '+' : '−'}{' '}
                 {Math.abs(primary.intercept).toFixed(3)}
-              </p>
-            )}
-          </div>
-          {loading && (
-            <span className="text-xs font-mono text-[#0A84FF]">Analysing pairs…</span>
-          )}
-        </div>
+              </span>
+            ) : undefined
+          }
+          actions={
+            loading ? (
+              <span
+                aria-live="polite"
+                className="inline-flex items-center gap-1.5 text-xs font-mono text-[#93c5fd]"
+              >
+                <RefreshCw className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.5} aria-hidden="true" />
+                Analysing pairs…
+              </span>
+            ) : null
+          }
+          className="mb-4"
+        />
 
         <div className="h-80">
           {chartPoints.length >= 2 ? (
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart
                 data={chartPoints}
-                margin={{ top: 12, right: 20, left: 4, bottom: 16 }}
+                margin={{ top: 12, right: 16, left: 4, bottom: 12 }}
               >
-                <CartesianGrid stroke="rgba(255,255,255,0.06)" />
+                <CartesianGrid stroke={CHART_GRID_STROKE} />
                 <XAxis
                   type="number"
                   dataKey="x"
                   name={primary.xLabel}
                   unit={primary.xUnit ? ` ${primary.xUnit}` : ''}
                   domain={['auto', 'auto']}
-                  tick={{ fill: '#8E8E93', fontSize: 10 }}
+                  tick={{ fill: CHART_TICK_FILL, fontSize: 10 }}
+                  stroke={CHART_AXIS_STROKE}
                 />
                 <YAxis
                   type="number"
@@ -310,18 +400,13 @@ export function CorrelationsClient({
                   name={primary.yLabel}
                   unit={primary.yUnit ? ` ${primary.yUnit}` : ''}
                   domain={['auto', 'auto']}
-                  tick={{ fill: '#8E8E93', fontSize: 10 }}
+                  tick={{ fill: CHART_TICK_FILL, fontSize: 10 }}
+                  stroke={CHART_AXIS_STROKE}
                   width={54}
                 />
                 <Tooltip
                   cursor={{ strokeDasharray: '3 3', stroke: 'rgba(255,255,255,0.2)' }}
-                  contentStyle={{
-                    backgroundColor: '#1C1C1E',
-                    border: '1px solid rgba(255,255,255,0.12)',
-                    borderRadius: '8px',
-                    fontSize: '11px',
-                    color: '#F5F5F7',
-                  }}
+                  contentStyle={CHART_TOOLTIP_STYLE}
                   formatter={(value, name) => {
                     if (name === 'regY') {
                       return [`${Number(value).toFixed(2)}`, 'Regression Fit'];
@@ -339,15 +424,15 @@ export function CorrelationsClient({
                 <Scatter
                   name={primary.yLabel}
                   dataKey="y"
-                  fill="#0A84FF"
+                  fill={CHART_COLORS.ice}
                   fillOpacity={0.85}
                   isAnimationActive={false}
                 />
                 <Line
                   type="linear"
                   dataKey="regY"
-                  stroke="#30D158"
-                  strokeWidth={2}
+                  stroke={CHART_COLORS.emerald}
+                  strokeWidth={1.75}
                   dot={false}
                   activeDot={false}
                   isAnimationActive={false}
@@ -355,28 +440,28 @@ export function CorrelationsClient({
               </ComposedChart>
             </ResponsiveContainer>
           ) : (
-            <div className="h-full flex items-center justify-center text-xs font-mono text-[#8E8E93] border border-dashed border-white/[0.08] rounded-lg">
+            <div className="h-full flex items-center justify-center text-xs font-mono text-[#71717a] border border-dashed border-white/[0.08] rounded-lg bg-[#0d0e10]">
               Fewer than 2 overlapping days for this metric pair and window ({primary.n} points)
             </div>
           )}
         </div>
-      </div>
+      </Surface>
 
       {/* Pre-Built Analytical Pairs Matrix */}
-      <div className="rounded-xl bg-[#141416] border border-white/[0.08] overflow-hidden">
-        <div className="p-4 border-b border-white/[0.08]">
-          <h2 className="text-sm font-semibold text-[#F5F5F7]">
+      <Surface variant="primary" padding="none" className="overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-white/[0.08]">
+          <h2 className="text-sm font-semibold text-[#f4f4f5]">
             Pre-Built Analytical Hypotheses ({windowVal === 'all' ? 'All Time' : windowVal})
           </h2>
-          <p className="text-xs text-[#8E8E93] mt-0.5">
-            Click any hypothesis row to inspect its scatter plot and regression fit above.
+          <p className="text-xs text-[#a1a1aa] mt-0.5">
+            Select any hypothesis below to inspect its scatter plot and regression fit above.
           </p>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-white/[0.08] text-[#8E8E93] text-[11px] uppercase tracking-wider">
+              <tr className="border-b border-white/[0.08] text-[#71717a] text-[11px] uppercase tracking-wider">
                 <th className="py-2.5 px-4 font-medium">Hypothesis</th>
                 <th className="py-2.5 px-4 font-medium">Category</th>
                 <th className="py-2.5 px-4 font-medium">Lag</th>
@@ -390,44 +475,54 @@ export function CorrelationsClient({
               {(data.presets ?? []).map(({ preset, result }) => {
                 const isSelected =
                   xKey === preset.x && yKey === preset.y && lag === preset.lag;
+                const selectPreset = () => {
+                  setXKey(preset.x);
+                  setYKey(preset.y);
+                  setLag(preset.lag);
+                };
                 return (
                   <tr
                     key={preset.id}
-                    onClick={() => {
-                      setXKey(preset.x);
-                      setYKey(preset.y);
-                      setLag(preset.lag);
-                    }}
                     className={cn(
-                      'cursor-pointer transition-colors',
-                      isSelected ? 'bg-[#0A84FF]/10' : 'hover:bg-[#1C1C1E]/60',
+                      'transition-colors duration-150',
+                      isSelected ? 'bg-sky-300/[0.07]' : 'hover:bg-[#16181c]',
                     )}
                   >
-                    <td className="py-2.5 px-4 font-medium text-[#F5F5F7]">
-                      {preset.label}
+                    <td className="py-2.5 px-4 font-medium text-[#f4f4f5]">
+                      <button
+                        type="button"
+                        onClick={selectPreset}
+                        className="text-left hover:text-[#93c5fd] transition-colors duration-150 cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
                     </td>
-                    <td className="py-2.5 px-4 text-[#8E8E93]">{preset.category}</td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#8E8E93]">
+                    <td className="py-2.5 px-4 text-[#a1a1aa] whitespace-nowrap">
+                      {preset.category}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#a1a1aa] whitespace-nowrap">
                       +{preset.lag}d
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#F5F5F7]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#f4f4f5] whitespace-nowrap">
                       {result.n}
                     </td>
-                    <td className="py-2.5 px-4">
-                      <span
-                        className={cn(
-                          'font-mono tabular-nums px-2 py-0.5 rounded text-[11px] font-medium',
-                          rBadgeColor(result.r),
-                        )}
-                      >
+                    <td className="py-2.5 px-4 whitespace-nowrap">
+                      <StatusBadge tone={rTone(result.r)} showIcon={false}>
                         {result.r !== null ? result.r.toFixed(3) : '—'}
-                      </span>
+                      </StatusBadge>
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#8E8E93]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#a1a1aa] whitespace-nowrap">
                       {result.slope !== null ? result.slope.toFixed(3) : '—'}
                     </td>
-                    <td className="py-2.5 px-4 text-right text-[#0A84FF]">
-                      <ArrowRight className="w-3.5 h-3.5 inline" />
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={selectPreset}
+                        aria-label={`Inspect ${preset.label}`}
+                        className="inline-flex items-center justify-center p-1.5 rounded-md text-[#93c5fd] hover:bg-[#1c1f24] transition-colors duration-150 cursor-pointer"
+                      >
+                        <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      </button>
                     </td>
                   </tr>
                 );
@@ -435,7 +530,7 @@ export function CorrelationsClient({
             </tbody>
           </table>
         </div>
-      </div>
+      </Surface>
     </div>
   );
 }

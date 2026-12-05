@@ -15,6 +15,9 @@ import {
   setupWebhooksAction,
   triggerBackfillAction,
 } from '@/app/actions';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Surface } from '@/components/ui/Surface';
 import { ALL_OURA_ENDPOINTS, type OuraEndpointKey } from '@/lib/oura/types';
 import { cn } from '@/lib/utils';
 
@@ -66,6 +69,8 @@ export interface SettingsInitialData {
   }>;
   tableCounts: Array<{ name: string; count: number }>;
 }
+
+const intFormatter = new Intl.NumberFormat('en-GB');
 
 export function SettingsClient({
   data,
@@ -173,85 +178,83 @@ export function SettingsClient({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-[#F5F5F7]">
-          Pipeline Control & Ingestion Settings
-        </h1>
-        <p className="text-xs text-[#8E8E93] mt-0.5">
-          Manage Oura Cloud API v2 OAuth2 tokens, historical backfills, 16×3 webhook subscriptions, and synchronisation audit logs.
-        </p>
+      <SectionHeader
+        as="h1"
+        title="Pipeline Control & Ingestion Settings"
+        subtitle={
+          <>
+            Manage Oura Cloud API v2 OAuth2 tokens, historical backfills, 16×3 webhook subscriptions, and synchronisation audit logs.
+          </>
+        }
+      />
+
+      {/* OAuth & Action Banners */}
+      <div aria-live="polite" className="space-y-3">
+        {oauthStatusParam === 'connected' && (
+          <Surface variant="emerald" padding="sm" className="flex items-center gap-2.5 text-xs text-emerald-300">
+            <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <span>Oura Cloud API v2 OAuth2 tokens authorised and stored securely.</span>
+          </Surface>
+        )}
+        {oauthStatusParam === 'error' && (
+          <Surface variant="rose" padding="sm" className="flex items-center gap-2.5 text-xs text-rose-300">
+            <ShieldAlert className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <span>
+              Oura OAuth2 authorisation failed: {oauthReasonParam ?? 'Unknown error'}
+            </span>
+          </Surface>
+        )}
+
+        {actionBanner && (
+          <Surface
+            variant={actionBanner.type === 'success' ? 'emerald' : 'rose'}
+            padding="sm"
+            className={cn(
+              'text-xs',
+              actionBanner.type === 'success' ? 'text-emerald-300' : 'text-rose-300',
+            )}
+          >
+            {actionBanner.message}
+          </Surface>
+        )}
       </div>
-
-      {/* OAuth callback status alerts */}
-      {oauthStatusParam === 'connected' && (
-        <div className="rounded-xl bg-[#30D158]/10 border border-[#30D158]/40 p-4 flex items-center gap-2.5 text-xs text-[#30D158]">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>Oura Cloud API v2 OAuth2 tokens authorised and stored securely.</span>
-        </div>
-      )}
-      {oauthStatusParam === 'error' && (
-        <div className="rounded-xl bg-[#FF453A]/10 border border-[#FF453A]/40 p-4 flex items-center gap-2.5 text-xs text-[#FF453A]">
-          <ShieldAlert className="w-4 h-4 shrink-0" />
-          <span>
-            Oura OAuth2 authorisation failed: {oauthReasonParam ?? 'Unknown error'}
-          </span>
-        </div>
-      )}
-
-      {actionBanner && (
-        <div
-          className={cn(
-            'rounded-xl border p-4 text-xs',
-            actionBanner.type === 'success'
-              ? 'bg-[#30D158]/10 border-[#30D158]/40 text-[#30D158]'
-              : 'bg-[#FF453A]/10 border-[#FF453A]/40 text-[#FF453A]',
-          )}
-        >
-          {actionBanner.message}
-        </div>
-      )}
 
       {/* OAuth2 + Backfill Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* OAuth2 Connection Card */}
-        <section className="rounded-xl bg-[#141416] border border-white/[0.08] p-5 flex flex-col justify-between space-y-4">
+        <Surface variant="primary" padding="md" className="flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#F5F5F7]">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[#f4f4f5]">
                 Oura Cloud OAuth2 Connection
               </h2>
-              <span
-                className={cn(
-                  'text-[11px] font-mono px-2 py-0.5 rounded-full',
-                  data.oauth.connected
-                    ? 'bg-[#30D158]/15 text-[#30D158]'
-                    : 'bg-[#FF9F0A]/15 text-[#FF9F0A]',
-                )}
-              >
+              <StatusBadge tone={data.oauth.connected ? 'emerald' : 'amber'}>
                 {data.oauth.connected ? 'Authorised' : 'Not Connected'}
-              </span>
+              </StatusBadge>
             </div>
 
-            <div className="space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-[#8E8E93]">Token Expires At</span>
-                <span className="font-mono tabular-nums text-[#F5F5F7]">
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between gap-2">
+                <span className="text-[#a1a1aa]">Token Expires At</span>
+                <span className="font-mono tabular-nums text-[#f4f4f5]">
                   {data.oauth.expiresAt
                     ? data.oauth.expiresAt.slice(0, 19).replace('T', ' ') + ' UTC'
                     : '—'}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#8E8E93]">Last Refreshed</span>
-                <span className="font-mono tabular-nums text-[#F5F5F7]">
+              <div className="flex justify-between gap-2">
+                <span className="text-[#a1a1aa]">Last Refreshed</span>
+                <span className="font-mono tabular-nums text-[#f4f4f5]">
                   {data.oauth.updatedAt
                     ? data.oauth.updatedAt.slice(0, 19).replace('T', ' ') + ' UTC'
                     : '—'}
                 </span>
               </div>
               <div className="pt-1">
-                <span className="text-[#8E8E93] block mb-1">Granted Scopes</span>
-                <p className="font-mono text-[11px] text-[#F5F5F7] bg-[#0A0A0A] border border-white/[0.08] rounded-lg p-2 break-words">
+                <span className="text-[#a1a1aa] block mb-1.5">Granted Scopes</span>
+                <p
+                  translate="no"
+                  className="font-mono text-[11px] text-[#f4f4f5] bg-[#0d0e10] border border-white/[0.08] rounded-lg p-2.5 break-words leading-relaxed"
+                >
                   {data.oauth.scopes ??
                     'email personal daily heartrate tag workout session spo2 ring_configuration stress heart_health'}
                 </p>
@@ -261,56 +264,80 @@ export function SettingsClient({
 
           <a
             href="/api/oura/login"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#0A84FF] text-white text-xs font-medium hover:bg-[#0A84FF]/90 transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#93c5fd] text-[#09090b] text-xs font-semibold hover:bg-[#bfdbfe] transition-colors duration-150"
           >
-            {data.oauth.connected ? 'Re-Authorise Oura Ring' : 'Connect Oura Ring'}
-            <ExternalLink className="w-3.5 h-3.5" />
+            <span>{data.oauth.connected ? 'Re-Authorise Oura Ring' : 'Connect Oura Ring'}</span>
+            <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
           </a>
-        </section>
+        </Surface>
 
-        {/* Manual Historical Backfill Trigger */}
-        <section className="rounded-xl bg-[#141416] border border-white/[0.08] p-5 flex flex-col justify-between space-y-4">
+        <Surface variant="primary" padding="md" className="flex flex-col justify-between space-y-4">
           <div className="space-y-3">
-            <h2 className="text-sm font-semibold text-[#F5F5F7]">
+            <h2 className="text-sm font-semibold text-[#f4f4f5]">
               Manual Historical Backfill
             </h2>
-            <p className="text-xs text-[#8E8E93]">
-              Idempotently pulls Oura v2 collections in 90-day chunks and `heartrate` / `ring_battery_level` in 30-day chunks.
+            <p className="text-xs text-[#a1a1aa] leading-relaxed">
+              Idempotently pulls Oura v2 collections in 90-day chunks and{' '}
+              <code translate="no" className="font-mono text-[#f4f4f5]">
+                heartrate
+              </code>{' '}
+              /{' '}
+              <code translate="no" className="font-mono text-[#f4f4f5]">
+                ring_battery_level
+              </code>{' '}
+              in 30-day chunks.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] text-[#8E8E93] mb-1">
+                <label
+                  htmlFor="backfill-start"
+                  className="block text-[11px] text-[#a1a1aa] mb-1.5"
+                >
                   Start Date
                 </label>
                 <input
+                  id="backfill-start"
+                  name="backfillStart"
                   type="date"
+                  autoComplete="off"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full rounded-lg bg-[#1C1C1E] border border-white/[0.12] px-3 py-1.5 text-xs font-mono text-[#F5F5F7]"
+                  className="w-full rounded-lg bg-[#16181c] border border-white/[0.12] px-3 py-1.5 text-xs font-mono text-[#f4f4f5] focus-visible:outline-2 focus-visible:outline-[#93c5fd]/80"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-[#8E8E93] mb-1">
+                <label
+                  htmlFor="backfill-end"
+                  className="block text-[11px] text-[#a1a1aa] mb-1.5"
+                >
                   End Date
                 </label>
                 <input
+                  id="backfill-end"
+                  name="backfillEnd"
                   type="date"
+                  autoComplete="off"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full rounded-lg bg-[#1C1C1E] border border-white/[0.12] px-3 py-1.5 text-xs font-mono text-[#F5F5F7]"
+                  className="w-full rounded-lg bg-[#16181c] border border-white/[0.12] px-3 py-1.5 text-xs font-mono text-[#f4f4f5] focus-visible:outline-2 focus-visible:outline-[#93c5fd]/80"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] text-[#8E8E93] mb-1">
+              <label
+                htmlFor="backfill-endpoint"
+                className="block text-[11px] text-[#a1a1aa] mb-1.5"
+              >
                 Endpoint Scope
               </label>
               <select
+                id="backfill-endpoint"
+                name="backfillEndpoint"
                 value={selectedEndpoint}
                 onChange={(e) => setSelectedEndpoint(e.target.value)}
-                className="w-full rounded-lg bg-[#1C1C1E] border border-white/[0.12] px-3 py-1.5 text-xs font-mono text-[#F5F5F7]"
+                className="w-full rounded-lg bg-[#16181c] border border-white/[0.12] px-3 py-1.5 text-xs font-mono text-[#f4f4f5] focus-visible:outline-2 focus-visible:outline-[#93c5fd]/80"
               >
                 <option value="ALL">All 19 Oura V2 Production Endpoints</option>
                 {ALL_OURA_ENDPOINTS.map((ep) => (
@@ -326,54 +353,63 @@ export function SettingsClient({
             type="button"
             onClick={handleBackfill}
             disabled={isBackfilling || !data.oauth.connected}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#1C1C1E] border border-white/[0.12] text-[#F5F5F7] text-xs font-medium hover:border-[#0A84FF] disabled:opacity-50 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#16181c] border border-white/[0.12] text-[#f4f4f5] text-xs font-medium hover:bg-[#1c1f24] hover:border-sky-300/40 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
           >
             {isBackfilling ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Backfilling Oura Telemetry…
+                <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.5} aria-hidden="true" />
+                <span>Backfilling Oura Telemetry…</span>
               </>
             ) : (
               <>
-                <RefreshCw className="w-3.5 h-3.5" />
-                Run Historical Backfill
+                <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                <span>Run Historical Backfill</span>
               </>
             )}
           </button>
-        </section>
+        </Surface>
       </div>
 
       {/* Warehouse Table Coverage */}
-      <section className="rounded-xl bg-[#141416] border border-white/[0.08] p-4">
-        <h2 className="text-sm font-semibold text-[#F5F5F7] flex items-center gap-2 mb-3">
-          <Database className="w-4 h-4 text-[#0A84FF]" />
-          Warehouse Table Record Counts
-        </h2>
+      <Surface variant="primary" padding="md">
+        <SectionHeader
+          title="Warehouse Table Record Counts"
+          icon={<Database className="w-4 h-4 text-[#93c5fd]" strokeWidth={1.5} aria-hidden="true" />}
+          className="mb-3"
+        />
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 gap-2.5">
           {data.tableCounts.map((t) => (
             <div
               key={t.name}
-              className="rounded-lg bg-[#0A0A0A] border border-white/[0.08] px-3 py-2"
+              className="rounded-lg bg-[#16181c] border border-white/[0.08] px-3 py-2 min-w-0"
             >
-              <p className="text-[10px] font-mono text-[#8E8E93] truncate">{t.name}</p>
-              <p className="text-sm font-semibold font-mono tabular-nums text-[#F5F5F7] mt-0.5">
-                {t.count.toLocaleString('en-GB')}
+              <p translate="no" className="text-[10px] font-mono text-[#a1a1aa] truncate">
+                {t.name}
+              </p>
+              <p className="text-sm font-semibold font-mono tabular-nums text-[#f4f4f5] mt-0.5">
+                {intFormatter.format(t.count)}
               </p>
             </div>
           ))}
         </div>
-      </section>
+      </Surface>
 
       {/* Webhook Subscriptions Control */}
-      <section className="rounded-xl bg-[#141416] border border-white/[0.08] overflow-hidden">
-        <div className="p-4 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <Surface variant="primary" padding="none" className="overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-[#F5F5F7] flex items-center gap-2">
-              <Webhook className="w-4 h-4 text-[#30D158]" />
-              Oura Real-Time Webhook Subscriptions ({data.subscriptions.length} / 48)
+            <h2 className="text-sm font-semibold text-[#f4f4f5] flex items-center gap-2">
+              <Webhook className="w-4 h-4 text-emerald-300" strokeWidth={1.5} aria-hidden="true" />
+              <span>
+                Oura Real-Time Webhook Subscriptions ({data.subscriptions.length} / 48)
+              </span>
             </h2>
-            <p className="text-xs text-[#8E8E93] mt-0.5">
-              Covers create, update, and delete events across all 16 supported `ExtApiV2DataType` schemas.
+            <p className="text-xs text-[#a1a1aa] mt-0.5">
+              Covers create, update, and delete events across all 16 supported{' '}
+              <code translate="no" className="font-mono text-[#f4f4f5]">
+                ExtApiV2DataType
+              </code>{' '}
+              schemas.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -381,19 +417,25 @@ export function SettingsClient({
               type="button"
               onClick={handleSetupWebhooks}
               disabled={isSettingUpWebhooks}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0A84FF] text-white text-xs font-medium hover:bg-[#0A84FF]/90 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#93c5fd] text-[#09090b] text-xs font-semibold hover:bg-[#bfdbfe] disabled:opacity-50 transition-colors duration-150 cursor-pointer"
             >
-              {isSettingUpWebhooks && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              Register All 16×3 Webhooks
+              {isSettingUpWebhooks && (
+                <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.75} aria-hidden="true" />
+              )}
+              <span>
+                {isSettingUpWebhooks ? 'Registering…' : 'Register All 16×3 Webhooks'}
+              </span>
             </button>
             <button
               type="button"
               onClick={handleRenewWebhooks}
               disabled={isRenewingWebhooks}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C1C1E] border border-white/[0.12] text-[#F5F5F7] text-xs font-medium hover:border-[#30D158] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16181c] border border-white/[0.12] text-[#f4f4f5] text-xs font-medium hover:bg-[#1c1f24] hover:border-emerald-400/40 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
             >
-              {isRenewingWebhooks && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              Renew All Subscriptions
+              {isRenewingWebhooks && (
+                <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.5} aria-hidden="true" />
+              )}
+              <span>{isRenewingWebhooks ? 'Renewing…' : 'Renew All Subscriptions'}</span>
             </button>
           </div>
         </div>
@@ -401,91 +443,109 @@ export function SettingsClient({
         <div className="overflow-x-auto max-h-72">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-white/[0.08] text-[#8E8E93] text-[11px] uppercase tracking-wider">
-                <th className="py-2 px-4 font-medium">Data Type</th>
-                <th className="py-2 px-4 font-medium">Event</th>
-                <th className="py-2 px-4 font-medium">Expires At</th>
-                <th className="py-2 px-4 font-medium">Callback URL</th>
-                <th className="py-2 px-4 font-medium">Subscription ID</th>
+              <tr className="border-b border-white/[0.08] text-[#71717a] text-[11px] uppercase tracking-wider">
+                <th className="py-2.5 px-4 font-medium">Data Type</th>
+                <th className="py-2.5 px-4 font-medium">Event</th>
+                <th className="py-2.5 px-4 font-medium">Expires At</th>
+                <th className="py-2.5 px-4 font-medium">Callback URL</th>
+                <th className="py-2.5 px-4 font-medium">Subscription ID</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06] font-mono tabular-nums">
               {data.subscriptions.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-6 px-4 text-center text-[#8E8E93]">
+                  <td colSpan={5} className="py-6 px-4 text-center text-[#71717a]">
                     No active webhook subscriptions registered in local repository.
                   </td>
                 </tr>
               ) : (
                 data.subscriptions.map((sub) => (
-                  <tr key={sub.id} className="hover:bg-[#1C1C1E]/40">
-                    <td className="py-2 px-4 text-[#F5F5F7]">{sub.dataType}</td>
-                    <td className="py-2 px-4 text-[#0A84FF]">{sub.eventType}</td>
-                    <td className="py-2 px-4 text-[#8E8E93]">
+                  <tr key={sub.id} className="hover:bg-[#16181c]">
+                    <td translate="no" className="py-2 px-4 text-[#f4f4f5]">
+                      {sub.dataType}
+                    </td>
+                    <td translate="no" className="py-2 px-4 text-[#93c5fd]">
+                      {sub.eventType}
+                    </td>
+                    <td className="py-2 px-4 text-[#a1a1aa]">
                       {sub.expirationTime.slice(0, 19).replace('T', ' ')}
                     </td>
-                    <td className="py-2 px-4 text-[#8E8E93] truncate max-w-xs">
+                    <td translate="no" className="py-2 px-4 text-[#71717a] truncate max-w-xs">
                       {sub.callbackUrl}
                     </td>
-                    <td className="py-2 px-4 text-[#8E8E93]">{sub.id}</td>
+                    <td translate="no" className="py-2 px-4 text-[#71717a]">
+                      {sub.id}
+                    </td>
                   </tr>
                 ))
               )}
             </tbody>
           </table>
         </div>
-      </section>
+      </Surface>
 
       {/* Sync Logs Audit Trail */}
-      <section className="rounded-xl bg-[#141416] border border-white/[0.08] overflow-hidden">
-        <div className="p-4 border-b border-white/[0.08]">
-          <h2 className="text-sm font-semibold text-[#F5F5F7]">
-            Recent Synchronisation Audit Logs (`sync_logs`)
+      <Surface variant="primary" padding="none" className="overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-white/[0.08]">
+          <h2 className="text-sm font-semibold text-[#f4f4f5]">
+            Recent Synchronisation Audit Logs (
+            <code translate="no" className="font-mono text-[#93c5fd]">
+              sync_logs
+            </code>
+            )
           </h2>
         </div>
         <div className="overflow-x-auto max-h-80">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-white/[0.08] text-[#8E8E93] text-[11px] uppercase tracking-wider">
-                <th className="py-2 px-4 font-medium">Timestamp (UTC)</th>
-                <th className="py-2 px-4 font-medium">Source</th>
-                <th className="py-2 px-4 font-medium">Data Type</th>
-                <th className="py-2 px-4 font-medium">Event</th>
-                <th className="py-2 px-4 font-medium">HTTP</th>
-                <th className="py-2 px-4 font-medium">Records</th>
-                <th className="py-2 px-4 font-medium">Detail</th>
+              <tr className="border-b border-white/[0.08] text-[#71717a] text-[11px] uppercase tracking-wider">
+                <th className="py-2.5 px-4 font-medium">Timestamp (UTC)</th>
+                <th className="py-2.5 px-4 font-medium">Source</th>
+                <th className="py-2.5 px-4 font-medium">Data Type</th>
+                <th className="py-2.5 px-4 font-medium">Event</th>
+                <th className="py-2.5 px-4 font-medium">HTTP</th>
+                <th className="py-2.5 px-4 font-medium">Records</th>
+                <th className="py-2.5 px-4 font-medium">Detail</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06] font-mono tabular-nums">
               {data.syncLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-6 px-4 text-center text-[#8E8E93]">
+                  <td colSpan={7} className="py-6 px-4 text-center text-[#71717a]">
                     No synchronisation events logged yet.
                   </td>
                 </tr>
               ) : (
                 data.syncLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-[#1C1C1E]/40">
-                    <td className="py-2 px-4 text-[#8E8E93]">
+                  <tr key={log.id} className="hover:bg-[#16181c]">
+                    <td className="py-2 px-4 text-[#a1a1aa] whitespace-nowrap">
                       {log.createdAt.slice(0, 19).replace('T', ' ')}
                     </td>
-                    <td className="py-2 px-4 text-[#F5F5F7]">{log.source}</td>
-                    <td className="py-2 px-4 text-[#0A84FF]">{log.dataType}</td>
-                    <td className="py-2 px-4 text-[#8E8E93]">{log.eventType ?? '—'}</td>
+                    <td translate="no" className="py-2 px-4 text-[#f4f4f5]">
+                      {log.source}
+                    </td>
+                    <td translate="no" className="py-2 px-4 text-[#93c5fd]">
+                      {log.dataType}
+                    </td>
+                    <td translate="no" className="py-2 px-4 text-[#a1a1aa]">
+                      {log.eventType ?? '—'}
+                    </td>
                     <td className="py-2 px-4">
-                      <span
-                        className={cn(
-                          'px-1.5 py-0.5 rounded text-[11px]',
+                      <StatusBadge
+                        tone={
                           log.statusCode >= 200 && log.statusCode < 300
-                            ? 'bg-[#30D158]/15 text-[#30D158]'
-                            : 'bg-[#FF453A]/15 text-[#FF453A]',
-                        )}
+                            ? 'emerald'
+                            : 'rose'
+                        }
+                        showIcon={false}
                       >
                         {log.statusCode}
-                      </span>
+                      </StatusBadge>
                     </td>
-                    <td className="py-2 px-4 text-[#F5F5F7]">{log.recordsProcessed}</td>
-                    <td className="py-2 px-4 text-[#8E8E93] truncate max-w-xs">
+                    <td className="py-2 px-4 text-[#f4f4f5]">
+                      {log.recordsProcessed}
+                    </td>
+                    <td className="py-2 px-4 text-[#71717a] truncate max-w-xs">
                       {log.errorMessage ?? log.objectId ?? 'OK'}
                     </td>
                   </tr>
@@ -494,7 +554,7 @@ export function SettingsClient({
             </tbody>
           </table>
         </div>
-      </section>
+      </Surface>
     </div>
   );
 }

@@ -2,29 +2,38 @@ import Link from 'next/link';
 import {
   Activity,
   AlertTriangle,
+  ArrowUpRight,
   Battery,
+  BatteryCharging,
   CheckCircle2,
+  FileText,
   Flame,
   HeartPulse,
   ListChecks,
   Moon,
   Pill,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { MetricSparklineCard } from '@/components/MetricSparklineCard';
+import { CHART_COLORS } from '@/components/ui/ChartTheme';
+import { MetricTile } from '@/components/ui/MetricTile';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Surface } from '@/components/ui/Surface';
 import { getSleepAndAlertsOverview } from '@/lib/analytics/alerts';
 import { getCommandOverviewData } from '@/lib/ui/telemetry-queries';
 import { cn, formatDurationSeconds } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
+const intFormatter = new Intl.NumberFormat('en-GB');
+
 function scoreAccent(score: number | null): string {
-  if (score === null) return 'text-[#8E8E93]';
-  if (score >= 85) return 'text-[#30D158]';
-  if (score >= 70) return 'text-[#0A84FF]';
-  if (score >= 55) return 'text-[#FF9F0A]';
-  return 'text-[#FF453A]';
+  if (score === null) return 'text-[#71717a]';
+  if (score >= 85) return 'text-emerald-300';
+  if (score >= 70) return 'text-[#93c5fd]';
+  if (score >= 55) return 'text-amber-300';
+  return 'text-rose-300';
 }
 
 export default async function CommandOverviewPage() {
@@ -48,38 +57,35 @@ export default async function CommandOverviewPage() {
   return (
     <div className="space-y-6">
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#F5F5F7]">
-            Command Overview
-          </h1>
-          <p className="text-xs text-[#8E8E93] mt-0.5">
-            Real-time physiological state, 30-day Z-score anomaly surveillance, and cross-domain telemetry.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 text-xs font-mono tabular-nums">
-          <span className="px-2.5 py-1 rounded-md bg-[#141416] border border-white/[0.08] text-[#8E8E93]">
-            Latest Day:{' '}
-            <span className="text-[#F5F5F7]">{data.latestDay ?? 'Pending Sync'}</span>
-          </span>
-          <Link
-            href="/briefings"
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#0A84FF]/15 text-[#0A84FF] border border-[#0A84FF]/30 hover:bg-[#0A84FF]/25 transition-colors font-sans font-medium"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            AI Diagnostics
-          </Link>
-        </div>
-      </div>
+      <SectionHeader
+        as="h1"
+        title="Command Overview"
+        subtitle="Real-time physiological state, 30-day Z-score anomaly surveillance, and cross-domain telemetry."
+        actions={
+          <>
+            <span className="px-2.5 py-1.5 rounded-lg bg-[#111214] border border-white/[0.08] text-xs font-mono tabular-nums text-[#a1a1aa]">
+              Latest Day:{' '}
+              <span className="text-[#f4f4f5]">{data.latestDay ?? 'Pending Sync'}</span>
+            </span>
+            <Link
+              href="/briefings"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-300/10 text-sky-300 border border-sky-300/25 hover:bg-sky-300/20 hover:border-sky-300/40 transition-colors duration-150 text-xs font-medium"
+            >
+              <FileText className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <span>AI Diagnostics</span>
+            </Link>
+          </>
+        }
+      />
 
       {/* Onboarding Banner if warehouse has no rows yet */}
       {!data.hasData && (
-        <div className="rounded-xl bg-[#141416] border border-[#0A84FF]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-[#F5F5F7]">
+        <Surface variant="ice" padding="md" className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-[#f4f4f5]">
               Telemetry Warehouse Ready for Synchronisation
             </p>
-            <p className="text-xs text-[#8E8E93] mt-1">
+            <p className="text-xs text-[#a1a1aa] mt-1 leading-relaxed">
               {data.dbReady
                 ? 'Connect your Oura Ring via OAuth2, register real-time webhooks, and trigger your historical backfill in Pipeline Control.'
                 : 'Push the Drizzle PostgreSQL schema (npx drizzle-kit push) and connect your Oura account to begin ingesting telemetry.'}
@@ -87,23 +93,22 @@ export default async function CommandOverviewPage() {
           </div>
           <Link
             href="/settings"
-            className="shrink-0 px-3.5 py-2 rounded-lg bg-[#0A84FF] text-white text-xs font-medium hover:bg-[#0A84FF]/90 transition-colors"
+            className="shrink-0 inline-flex items-center justify-center px-3.5 py-2 rounded-lg bg-[#93c5fd] text-[#09090b] text-xs font-semibold hover:bg-[#bfdbfe] transition-colors duration-150"
           >
             Open Pipeline Control
           </Link>
-        </div>
+        </Surface>
       )}
 
       {/* Active Threshold Alerts Strip */}
       {activeAlerts.length > 0 && (
-        <section className="rounded-xl bg-[#141416] border border-[#FF9F0A]/35 p-4 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#FF9F0A] flex items-center gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5" />
+        <Surface variant="amber" padding="md" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <StatusBadge tone="amber" mono={false}>
               Active Threshold Alerts ({activeAlerts.length})
-            </span>
-            <span className="text-[11px] font-mono text-[#8E8E93]">
-              4h push cooldown via ntfy
+            </StatusBadge>
+            <span className="text-[11px] font-mono text-[#71717a]">
+              4h push cooldown via <span translate="no">ntfy</span>
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -112,406 +117,396 @@ export default async function CommandOverviewPage() {
                 key={a.id}
                 href={a.url.replace('https://bio.henrymilner.uk', '') || '/'}
                 className={cn(
-                  'rounded-lg p-3 border transition-colors block',
+                  'rounded-lg p-3 border bg-[#16181c] hover:bg-[#1c1f24] transition-colors duration-150 block',
                   a.severity === 'critical'
-                    ? 'bg-[#FF453A]/10 border-[#FF453A]/40 hover:border-[#FF453A]/70'
-                    : 'bg-[#FF9F0A]/10 border-[#FF9F0A]/30 hover:border-[#FF9F0A]/60',
+                    ? 'border-rose-400/35 hover:border-rose-400/60'
+                    : 'border-amber-400/30 hover:border-amber-400/55',
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={cn(
                       'text-xs font-semibold',
-                      a.severity === 'critical' ? 'text-[#FF453A]' : 'text-[#FF9F0A]',
+                      a.severity === 'critical' ? 'text-rose-300' : 'text-amber-300',
                     )}
                   >
                     {a.title}
                   </span>
-                  <span className="text-[10px] font-mono uppercase text-[#8E8E93]">
+                  <StatusBadge
+                    tone={a.severity === 'critical' ? 'rose' : 'amber'}
+                    showIcon={false}
+                    className="text-[10px] uppercase"
+                  >
                     {a.severity}
-                  </span>
+                  </StatusBadge>
                 </div>
-                <p className="text-xs text-[#D1D1D6] mt-1">{a.message}</p>
+                <p className="text-xs text-[#a1a1aa] mt-1 leading-relaxed">{a.message}</p>
               </Link>
             ))}
           </div>
-        </section>
+        </Surface>
       )}
 
       {/* Nightly Sleep Target & 07:30 Wake Bedtime Planner */}
-      <section className="rounded-xl bg-[#141416] border border-white/[0.08] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Moon className="w-4 h-4 text-[#0A84FF]" />
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F7]">
+      <Surface variant="primary" padding="md" className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Moon className="w-4 h-4 text-[#93c5fd] shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f4f4f5]">
               Nightly Sleep &amp; Bedtime Target
-            </span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#1C1C1E] border border-white/[0.08] text-[#8E8E93]">
-              Wake {sleepPlan.wakeTime} · Alert {sleepPlan.reminderTime} (-3h)
+            </h2>
+            <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-[#16181c] border border-white/[0.08] text-[#a1a1aa]">
+              Wake {sleepPlan.wakeTime} · Alert {sleepPlan.reminderTime} (−3h)
             </span>
           </div>
-          <p className="text-xs text-[#8E8E93]">
+          <p className="text-xs text-[#a1a1aa] leading-relaxed">
             {sleepPlan.reasons.join(' · ')}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs font-mono tabular-nums">
-          <div className="px-3 py-2 rounded-lg bg-[#0A0A0A]/70 border border-white/[0.08]">
-            <div className="text-[10px] text-[#8E8E93] uppercase">Realistic Min (&ldquo;Okay&rdquo;)</div>
-            <div className="text-sm font-semibold text-[#F5F5F7] mt-0.5">
-              {Math.floor(sleepPlan.minimumOkayMin / 60)}h {String(sleepPlan.minimumOkayMin % 60).padStart(2, '0')}m
+        <div className="grid grid-cols-3 gap-2.5 shrink-0 font-mono tabular-nums">
+          <div className="px-3 py-2 rounded-lg bg-[#16181c] border border-white/[0.08]">
+            <div className="text-[10px] text-[#71717a] uppercase tracking-wider">
+              Min (“Okay”)
+            </div>
+            <div className="text-sm font-semibold text-[#f4f4f5] mt-1">
+              {Math.floor(sleepPlan.minimumOkayMin / 60)}h{' '}
+              {String(sleepPlan.minimumOkayMin % 60).padStart(2, '0')}m
             </div>
           </div>
-          <div className="px-3 py-2 rounded-lg bg-[#0A0A0A]/70 border border-[#0A84FF]/30">
-            <div className="text-[10px] text-[#0A84FF] uppercase">Preferred Sleep</div>
-            <div className="text-sm font-semibold text-[#F5F5F7] mt-0.5">
+          <div className="px-3 py-2 rounded-lg bg-[#16181c] border border-sky-300/25">
+            <div className="text-[10px] text-sky-300 uppercase tracking-wider">
+              Preferred
+            </div>
+            <div className="text-sm font-semibold text-[#f4f4f5] mt-1">
               {sleepPlan.recommendedSleepFormatted}
             </div>
           </div>
-          <div className="px-3 py-2 rounded-lg bg-[#0A0A0A]/70 border border-[#30D158]/30">
-            <div className="text-[10px] text-[#30D158] uppercase">Target Bedtime</div>
-            <div className="text-sm font-semibold text-[#30D158] mt-0.5">
+          <div className="px-3 py-2 rounded-lg bg-[#16181c] border border-emerald-400/25">
+            <div className="text-[10px] text-emerald-300 uppercase tracking-wider">
+              Bedtime
+            </div>
+            <div className="text-sm font-semibold text-emerald-300 mt-1">
               {sleepPlan.targetBedtime}
             </div>
           </div>
         </div>
-      </section>
+      </Surface>
 
-      {/* 30-Day Rolling Z-Score Strain / Illness Surveillance Banner */}
-      <section
-        className={cn(
-          'rounded-xl border p-4',
+      {/* 30-Day Rolling Z-Score Strain / Illness Surveillance */}
+      <Surface
+        variant={
           anomalies.strainAlert
-            ? 'bg-[#FF453A]/10 border-[#FF453A]/40'
+            ? 'rose'
             : anomalies.adverseCount === 1
-              ? 'bg-[#FF9F0A]/10 border-[#FF9F0A]/35'
-              : 'bg-[#141416] border-white/[0.08]',
-        )}
+              ? 'amber'
+              : 'primary'
+        }
+        padding="md"
       >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
+          <div className="flex items-start gap-2.5 min-w-0">
             {anomalies.strainAlert ? (
-              <AlertTriangle className="w-5 h-5 text-[#FF453A] shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             ) : anomalies.adverseCount === 1 ? (
-              <AlertTriangle className="w-5 h-5 text-[#FF9F0A] shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             ) : (
-              <ShieldCheck className="w-5 h-5 text-[#30D158] shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" strokeWidth={1.5} aria-hidden="true" />
             )}
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-[#F5F5F7]">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f4f4f5]">
                   {anomalies.strainAlert
-                    ? 'ELEVATED PHYSIOLOGICAL STRAIN / ILLNESS RISK'
+                    ? 'Elevated Physiological Strain / Illness Risk'
                     : anomalies.adverseCount === 1
-                      ? 'SINGLE-MARKER AUTONOMIC DEVIATION WATCH'
-                      : 'PHYSIOLOGICAL BASELINE NOMINAL'}
-                </span>
-                <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded bg-[#1C1C1E] border border-white/[0.08] text-[#8E8E93]">
+                      ? 'Single-Marker Autonomic Deviation Watch'
+                      : 'Physiological Baseline Nominal'}
+                </h2>
+                <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-[#16181c] border border-white/[0.08] text-[#a1a1aa]">
                   {anomalies.adverseCount}/5 flags &gt; {anomalies.thresholdSigma}σ
                 </span>
               </div>
-              <p className="text-xs text-[#8E8E93] mt-0.5">
+              <p className="text-xs text-[#a1a1aa] mt-1">
                 30-day rolling Z-score surveillance across nocturnal temperature, respiration, nadir HR, HRV, and PWV
                 {anomalies.targetDay ? ` (evaluated on ${anomalies.targetDay})` : ''}.
               </p>
             </div>
           </div>
-          <span
-            className={cn(
-              'text-xs font-mono font-medium px-2.5 py-1 rounded-md self-start md:self-auto',
+
+          <StatusBadge
+            tone={
               anomalies.strainAlert
-                ? 'bg-[#FF453A]/20 text-[#FF453A]'
+                ? 'rose'
                 : anomalies.adverseCount === 1
-                  ? 'bg-[#FF9F0A]/20 text-[#FF9F0A]'
-                  : 'bg-[#30D158]/15 text-[#30D158]',
-            )}
+                  ? 'amber'
+                  : 'emerald'
+            }
+            className="self-start md:self-auto"
           >
             {anomalies.strainAlert
-              ? 'ALERT: >= 2 SIGMA BREACHES'
+              ? 'ALERT: >= 2σ BREACH'
               : anomalies.adverseCount === 1
-                ? 'WATCH: 1 SIGMA BREACH'
+                ? 'WATCH: 1σ BREACH'
                 : 'STATUS: CLEAR'}
-          </span>
+          </StatusBadge>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-3.5">
           {anomalies.metrics.map((m) => (
             <div
               key={m.metricKey}
               className={cn(
-                'rounded-lg p-3 border bg-[#0A0A0A]/60',
-                m.isAdverseDeviation
-                  ? 'border-[#FF453A]/45'
-                  : 'border-white/[0.08]',
+                'rounded-lg p-3 border bg-[#16181c] min-w-0',
+                m.isAdverseDeviation ? 'border-rose-400/40' : 'border-white/[0.08]',
               )}
             >
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] text-[#8E8E93] truncate">{m.label}</span>
+              <div className="flex items-center justify-between gap-1.5 min-w-0">
+                <span className="text-[11px] text-[#a1a1aa] truncate">{m.label}</span>
                 <span
                   className={cn(
-                    'text-[11px] font-mono tabular-nums font-semibold',
+                    'text-[11px] font-mono tabular-nums font-semibold shrink-0',
                     m.zScore === null
-                      ? 'text-[#8E8E93]'
+                      ? 'text-[#71717a]'
                       : m.isAdverseDeviation
-                        ? 'text-[#FF453A]'
+                        ? 'text-rose-300'
                         : Math.abs(m.zScore) >= 1.0
-                          ? 'text-[#FF9F0A]'
-                          : 'text-[#30D158]',
+                          ? 'text-amber-300'
+                          : 'text-emerald-300',
                   )}
                 >
                   {m.zScore !== null
-                    ? `${m.zScore >= 0 ? '+' : ''}${m.zScore.toFixed(2)}σ`
+                    ? `${m.zScore >= 0 ? '+' : '−'}${Math.abs(m.zScore).toFixed(2)}σ`
                     : '—'}
                 </span>
               </div>
               <div className="mt-1.5 flex items-baseline gap-1">
-                <span className="text-base font-semibold tabular-nums text-[#F5F5F7]">
+                <span className="text-base font-semibold tabular-nums text-[#f4f4f5]">
                   {m.value !== null ? m.value : '—'}
                 </span>
-                <span className="text-[11px] font-mono text-[#8E8E93]">{m.unit}</span>
+                <span className="text-[11px] font-mono text-[#71717a]">{m.unit}</span>
               </div>
-              <p className="text-[10px] font-mono tabular-nums text-[#8E8E93] mt-1">
+              <p className="text-[10px] font-mono tabular-nums text-[#71717a] mt-1 truncate">
                 μ₃₀: {m.mean30d !== null ? m.mean30d : '—'} · σ: {m.stdDev30d !== null ? m.stdDev30d : '—'}
               </p>
             </div>
           ))}
         </div>
-      </section>
+      </Surface>
 
       {/* Primary KPI Grid */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#8E8E93] flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#30D158]" />
-              Readiness
-            </span>
-            <span className="text-[11px] font-mono tabular-nums text-[#8E8E93]">
+      <section aria-label="Primary physiological metrics" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <MetricTile
+          label="Readiness"
+          icon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" strokeWidth={1.5} aria-hidden="true" />}
+          value={kpis.readinessScore ?? '—'}
+          unit="/ 100"
+          valueClassName={scoreAccent(kpis.readinessScore)}
+          badge={
+            <span className="text-[11px] font-mono tabular-nums text-[#a1a1aa]">
               Temp{' '}
-              <span className="text-[#F5F5F7]">
+              <span className="text-[#f4f4f5]">
                 {kpis.temperatureDeviation !== null
-                  ? `${kpis.temperatureDeviation >= 0 ? '+' : ''}${kpis.temperatureDeviation.toFixed(2)}°C`
+                  ? `${kpis.temperatureDeviation >= 0 ? '+' : '−'}${Math.abs(kpis.temperatureDeviation).toFixed(2)}°C`
                   : '—'}
               </span>
             </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className={cn('text-3xl font-semibold tabular-nums', scoreAccent(kpis.readinessScore))}>
-              {kpis.readinessScore ?? '—'}
-            </span>
-            <span className="text-xs font-mono text-[#8E8E93]">/ 100</span>
-          </div>
-          <div className="mt-3 pt-3 border-t border-white/[0.08] flex items-center justify-between text-xs text-[#8E8E93]">
-            <span>Nadir HR</span>
-            <span className="font-mono tabular-nums text-[#F5F5F7]">
-              {kpis.lowestHeartRate !== null ? `${kpis.lowestHeartRate} bpm` : '—'}
-            </span>
-          </div>
-        </div>
+          }
+          metaLeft="Nadir HR"
+          metaRight={kpis.lowestHeartRate !== null ? `${kpis.lowestHeartRate} bpm` : '—'}
+        />
 
         <Link
           href="/sleep"
-          className="rounded-xl bg-[#141416] border border-white/[0.08] hover:border-[#0A84FF]/40 p-4 transition-colors block"
+          className="block rounded-xl focus-visible:outline-2 focus-visible:outline-[#93c5fd]/80"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#8E8E93] flex items-center gap-1.5">
-              <Moon className="w-3.5 h-3.5 text-[#0A84FF]" />
-              Sleep Architecture
-            </span>
-            <span className="text-[11px] font-mono tabular-nums text-[#8E8E93]">
-              Eff{' '}
-              <span className="text-[#F5F5F7]">
-                {kpis.sleepEfficiency !== null ? `${kpis.sleepEfficiency}%` : '—'}
+          <MetricTile
+            interactive
+            label="Sleep Architecture"
+            icon={<Moon className="w-3.5 h-3.5 text-[#93c5fd]" strokeWidth={1.5} aria-hidden="true" />}
+            value={kpis.sleepScore ?? '—'}
+            unit={formatDurationSeconds(kpis.totalSleepDurationSec)}
+            valueClassName={scoreAccent(kpis.sleepScore)}
+            badge={
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-[#a1a1aa]">
+                Eff{' '}
+                <span className="text-[#f4f4f5]">
+                  {kpis.sleepEfficiency !== null ? `${kpis.sleepEfficiency}%` : '—'}
+                </span>
+                <ArrowUpRight className="w-3 h-3 text-[#71717a]" strokeWidth={1.5} aria-hidden="true" />
               </span>
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className={cn('text-3xl font-semibold tabular-nums', scoreAccent(kpis.sleepScore))}>
-              {kpis.sleepScore ?? '—'}
-            </span>
-            <span className="text-xs font-mono text-[#8E8E93]">
-              · {formatDurationSeconds(kpis.totalSleepDurationSec)}
-            </span>
-          </div>
-          <div className="mt-3 pt-3 border-t border-white/[0.08] flex items-center justify-between text-xs text-[#8E8E93]">
-            <span>Nocturnal HRV</span>
-            <span className="font-mono tabular-nums text-[#F5F5F7]">
-              {kpis.averageHrv !== null ? `${kpis.averageHrv} ms` : '—'}
-            </span>
-          </div>
+            }
+            metaLeft="Nocturnal HRV"
+            metaRight={kpis.averageHrv !== null ? `${kpis.averageHrv} ms` : '—'}
+          />
         </Link>
 
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#8E8E93] flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5 text-[#FF9F0A]" />
-              Activity & Output
+        <MetricTile
+          label="Activity & Output"
+          icon={<Flame className="w-3.5 h-3.5 text-amber-300" strokeWidth={1.5} aria-hidden="true" />}
+          value={kpis.activityScore ?? '—'}
+          unit="/ 100"
+          valueClassName={scoreAccent(kpis.activityScore)}
+          badge={
+            <span className="text-[11px] font-mono tabular-nums text-[#a1a1aa]">
+              {kpis.activeCalories !== null
+                ? `${intFormatter.format(kpis.activeCalories)} kcal`
+                : '—'}
             </span>
-            <span className="text-[11px] font-mono tabular-nums text-[#8E8E93]">
-              {kpis.activeCalories !== null ? `${kpis.activeCalories} kcal` : '—'}
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className={cn('text-3xl font-semibold tabular-nums', scoreAccent(kpis.activityScore))}>
-              {kpis.activityScore ?? '—'}
-            </span>
-            <span className="text-xs font-mono text-[#8E8E93]">/ 100</span>
-          </div>
-          <div className="mt-3 pt-3 border-t border-white/[0.08] flex items-center justify-between text-xs text-[#8E8E93]">
-            <span>Steps</span>
-            <span className="font-mono tabular-nums text-[#F5F5F7]">
-              {kpis.steps !== null ? kpis.steps.toLocaleString('en-GB') : '—'}
-            </span>
-          </div>
-        </div>
+          }
+          metaLeft="Steps"
+          metaRight={kpis.steps !== null ? intFormatter.format(kpis.steps) : '—'}
+        />
 
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#8E8E93] flex items-center gap-1.5">
-              <HeartPulse className="w-3.5 h-3.5 text-[#30D158]" />
-              Resilience & Stress
-            </span>
-            <span className="text-[11px] font-mono capitalize text-[#F5F5F7]">
-              {kpis.stressDaySummary ?? '—'}
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-semibold capitalize text-[#F5F5F7]">
+        <MetricTile
+          label="Resilience & Stress"
+          icon={<HeartPulse className="w-3.5 h-3.5 text-emerald-300" strokeWidth={1.5} aria-hidden="true" />}
+          value={
+            <span className="capitalize text-xl sm:text-2xl">
               {kpis.resilienceLevel ?? '—'}
             </span>
-            {stressRatio && (
-              <span className="text-xs font-mono tabular-nums text-[#8E8E93]">
-                S/R {stressRatio}×
-              </span>
-            )}
-          </div>
-          <div className="mt-3 pt-3 border-t border-white/[0.08] flex items-center justify-between text-xs text-[#8E8E93]">
-            <span>Stress / Recovery</span>
-            <span className="font-mono tabular-nums text-[#F5F5F7]">
-              {stressMins !== null ? `${stressMins}m` : '—'} /{' '}
-              {recoveryMins !== null ? `${recoveryMins}m` : '—'}
+          }
+          unit={stressRatio ? `S/R ${stressRatio}×` : undefined}
+          badge={
+            <span className="text-[11px] font-mono capitalize text-[#a1a1aa]">
+              {kpis.stressDaySummary ?? '—'}
             </span>
-          </div>
-        </div>
+          }
+          metaLeft="Stress / Recovery"
+          metaRight={`${stressMins !== null ? `${stressMins}m` : '—'} / ${
+            recoveryMins !== null ? `${recoveryMins}m` : '—'
+          }`}
+        />
       </section>
 
       {/* Cross-Domain Secondary Strip */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[#8E8E93] flex items-center gap-1.5">
-              <Battery className="w-3.5 h-3.5 text-[#30D158]" />
-              Ring Hardware & Power
-            </p>
-            <p className="text-lg font-semibold tabular-nums mt-1 text-[#F5F5F7]">
-              {kpis.batteryLevel !== null ? `${kpis.batteryLevel}%` : '—'}
+      <section aria-label="Hardware, pharmacokinetics, and task velocity" className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <Surface variant="primary" padding="sm" className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-wider font-medium text-[#a1a1aa] flex items-center gap-1.5">
               {kpis.batteryCharging ? (
-                <span className="ml-2 text-xs font-mono text-[#30D158]">Charging</span>
-              ) : null}
+                <BatteryCharging className="w-3.5 h-3.5 text-emerald-300 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              ) : (
+                <Battery className="w-3.5 h-3.5 text-emerald-300 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              )}
+              <span>Ring Hardware &amp; Power</span>
             </p>
-            <p className="text-[11px] font-mono text-[#8E8E93] mt-0.5">
+            <div className="flex items-baseline gap-2 mt-1.5">
+              <span className="text-lg font-semibold tabular-nums text-[#f4f4f5]">
+                {kpis.batteryLevel !== null ? `${kpis.batteryLevel}%` : '—'}
+              </span>
+              {kpis.batteryCharging ? (
+                <StatusBadge tone="emerald" showIcon={false} className="text-[10px]">
+                  Charging
+                </StatusBadge>
+              ) : null}
+            </div>
+            <p className="text-[11px] font-mono text-[#71717a] mt-1 truncate">
               {kpis.ringHardware ? kpis.ringHardware.toUpperCase() : 'Oura Ring'} · FW{' '}
               {kpis.ringFirmware ?? '—'}
             </p>
           </div>
-          <Activity className="w-5 h-5 text-white/20" />
-        </div>
+          <Activity className="w-5 h-5 text-white/15 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+        </Surface>
 
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[#8E8E93] flex items-center gap-1.5">
-              <Pill className="w-3.5 h-3.5 text-[#0A84FF]" />
-              Pharmacokinetic Serum (Live / Bedtime)
+        <Surface variant="primary" padding="sm" className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-wider font-medium text-[#a1a1aa] flex items-center gap-1.5">
+              <Pill className="w-3.5 h-3.5 text-[#93c5fd] shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              <span>Pharmacokinetic Serum</span>
             </p>
-            <p className="text-lg font-semibold tabular-nums mt-1 text-[#F5F5F7]">
-              {kpis.currentSerumNgMl.toFixed(1)}{' '}
-              <span className="text-xs font-mono text-[#8E8E93]">ng/mL live</span>
-              <span className="text-white/20 mx-2">·</span>
-              <span className="text-[#FF9F0A]">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-1.5">
+              <span className="text-lg font-semibold tabular-nums text-[#f4f4f5]">
+                {kpis.currentSerumNgMl.toFixed(1)}{' '}
+                <span className="text-[11px] font-mono font-normal text-[#71717a]">ng/mL live</span>
+              </span>
+              <span className="text-white/20" aria-hidden="true">·</span>
+              <span className="text-sm font-semibold tabular-nums text-amber-300">
                 {kpis.bedtimeSerumNgMl !== null
                   ? `${kpis.bedtimeSerumNgMl.toFixed(1)} ng/mL`
-                  : '—'}
-              </span>{' '}
-              <span className="text-xs font-mono text-[#8E8E93]">last bed</span>
-            </p>
-            <p className="text-[11px] font-mono text-[#8E8E93] mt-0.5">
+                  : '—'}{' '}
+                <span className="text-[11px] font-mono font-normal text-[#71717a]">last bed</span>
+              </span>
+            </div>
+            <p className="text-[11px] font-mono text-[#71717a] mt-1 truncate">
               Last dose: {kpis.lastDoseLabel ?? 'None logged'}
             </p>
           </div>
-          <Pill className="w-5 h-5 text-white/20" />
-        </div>
+          <Pill className="w-5 h-5 text-white/15 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+        </Surface>
 
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[#8E8E93] flex items-center gap-1.5">
-              <ListChecks className="w-3.5 h-3.5 text-[#FF9F0A]" />
-              Daily Task Velocity
+        <Surface variant="primary" padding="sm" className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-wider font-medium text-[#a1a1aa] flex items-center gap-1.5">
+              <ListChecks className="w-3.5 h-3.5 text-amber-300 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              <span>Daily Task Velocity</span>
             </p>
-            <p className="text-lg font-semibold tabular-nums mt-1 text-[#F5F5F7]">
-              {kpis.taskCompletionPct !== null
-                ? `${kpis.taskCompletionPct.toFixed(1)}%`
-                : '—'}{' '}
-              <span className="text-xs font-mono text-[#8E8E93]">completion</span>
-            </p>
-            <p className="text-[11px] font-mono tabular-nums text-[#8E8E93] mt-0.5">
+            <div className="flex items-baseline gap-1.5 mt-1.5">
+              <span className="text-lg font-semibold tabular-nums text-[#f4f4f5]">
+                {kpis.taskCompletionPct !== null
+                  ? `${kpis.taskCompletionPct.toFixed(1)}%`
+                  : '—'}
+              </span>
+              <span className="text-[11px] font-mono text-[#71717a]">completion</span>
+            </div>
+            <p className="text-[11px] font-mono tabular-nums text-[#71717a] mt-1 truncate">
               Completed: {kpis.tasksCompleted ?? '—'} · Remaining: {kpis.tasksRemaining ?? '—'}
             </p>
           </div>
-          <ListChecks className="w-5 h-5 text-white/20" />
-        </div>
+          <ListChecks className="w-5 h-5 text-white/15 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+        </Surface>
       </section>
 
-      {/* 7-to-14 Day Sparklines */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold text-[#F5F5F7]">
-            14-Day Telemetry Sparklines
-          </h2>
-          <span className="text-xs font-mono text-[#8E8E93]">
-            Rolling two-week trajectory
-          </span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* 14-Day Telemetry Sparklines */}
+      <section className="space-y-3">
+        <SectionHeader
+          title="14-Day Telemetry Sparklines"
+          meta={
+            <span className="text-[11px] font-mono text-[#71717a]">
+              Rolling two-week trajectory
+            </span>
+          }
+        />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           <MetricSparklineCard
             title="Readiness Score"
             unit="pts"
             latestValue={kpis.readinessScore}
-            accentColor="#30D158"
+            accentColor={CHART_COLORS.emerald}
             data={sparklines.map((s) => ({ day: s.day, value: s.readiness }))}
           />
           <MetricSparklineCard
             title="Sleep Score"
             unit="pts"
             latestValue={kpis.sleepScore}
-            accentColor="#0A84FF"
+            accentColor={CHART_COLORS.ice}
             data={sparklines.map((s) => ({ day: s.day, value: s.sleepScore }))}
           />
           <MetricSparklineCard
             title="Nocturnal Average HRV"
             unit="ms"
             latestValue={kpis.averageHrv}
-            accentColor="#30D158"
+            accentColor={CHART_COLORS.emerald}
             data={sparklines.map((s) => ({ day: s.day, value: s.hrv }))}
           />
           <MetricSparklineCard
             title="Lowest Nocturnal HR"
             unit="bpm"
             latestValue={kpis.lowestHeartRate}
-            accentColor="#FF453A"
+            accentColor={CHART_COLORS.rose}
             data={sparklines.map((s) => ({ day: s.day, value: s.lowestHr }))}
           />
           <MetricSparklineCard
             title="Daytime High Stress"
             unit="min"
             latestValue={stressMins}
-            accentColor="#FF9F0A"
+            accentColor={CHART_COLORS.amber}
             data={sparklines.map((s) => ({ day: s.day, value: s.stressHighMins }))}
           />
           <MetricSparklineCard
             title="Bedtime Serum Concentration"
             unit="ng/mL"
             latestValue={kpis.bedtimeSerumNgMl}
-            accentColor="#0A84FF"
+            accentColor={CHART_COLORS.cobalt}
             decimals={1}
             data={sparklines.map((s) => ({ day: s.day, value: s.bedtimeSerum }))}
           />

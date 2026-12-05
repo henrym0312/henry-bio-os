@@ -2,9 +2,12 @@
 
 import { Fragment, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, ChevronRight, Loader2, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, Loader2 } from 'lucide-react';
 import { triggerDiagnosticBriefingAction } from '@/app/actions';
-import { cn } from '@/lib/utils';
+import { EmptyState } from '@/components/ui/DataState';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { Surface } from '@/components/ui/Surface';
 
 export interface BriefingRow {
   id: number;
@@ -21,11 +24,11 @@ function cleanBriefingText(input: string): string {
     .replace(/\\mathrm\{([^}]*)\}/g, '$1')
     .replace(/\\Delta/g, 'Delta')
     .replace(/\\circ/g, ' deg')
-    .replace(/\\times/g, 'x')
-    .replace(/\\le/g, '<=')
-    .replace(/\\ge/g, '>=')
-    .replace(/\\pm/g, '+/-')
-    .replace(/\\rightarrow/g, '->')
+    .replace(/\\times/g, '×')
+    .replace(/\\le/g, '≤')
+    .replace(/\\ge/g, '≥')
+    .replace(/\\pm/g, '±')
+    .replace(/\\rightarrow/g, '→')
     .replace(/\$([^$]+)\$/g, '$1')
     .replace(/\$/g, '');
 }
@@ -35,7 +38,7 @@ function renderInlineMarkdown(text: string) {
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
-        <strong key={idx} className="font-semibold text-[#F5F5F7]">
+        <strong key={idx} className="font-semibold text-[#f4f4f5]">
           {part.slice(2, -2)}
         </strong>
       );
@@ -44,7 +47,8 @@ function renderInlineMarkdown(text: string) {
       return (
         <code
           key={idx}
-          className="px-1 py-0.5 rounded bg-[#1C1C1E] border border-white/[0.08] font-mono text-[11px] text-[#0A84FF]"
+          translate="no"
+          className="px-1.5 py-0.5 rounded bg-[#16181c] border border-white/[0.08] font-mono text-[11px] text-[#93c5fd]"
         >
           {part.slice(1, -1)}
         </code>
@@ -57,7 +61,7 @@ function renderInlineMarkdown(text: string) {
 function MarkdownDisplay({ markdown }: { markdown: string }) {
   const lines = cleanBriefingText(markdown).split('\n');
   return (
-    <div className="space-y-2 text-[13px] leading-relaxed text-[#D1D1D6]">
+    <div className="space-y-2 text-[13px] leading-relaxed text-[#a1a1aa]">
       {lines.map((rawLine, idx) => {
         const line = rawLine.trim();
         if (!line) {
@@ -65,35 +69,38 @@ function MarkdownDisplay({ markdown }: { markdown: string }) {
         }
         if (line.startsWith('### ')) {
           return (
-            <h4
+            <h5
               key={idx}
-              className="text-xs font-semibold uppercase tracking-wider text-[#0A84FF] pt-2"
+              className="text-xs font-semibold uppercase tracking-wider text-[#93c5fd] pt-2"
             >
               {renderInlineMarkdown(line.slice(4))}
-            </h4>
+            </h5>
           );
         }
         if (line.startsWith('## ')) {
           return (
-            <h3
+            <h4
               key={idx}
-              className="text-sm font-semibold text-[#F5F5F7] pt-3 pb-1 border-b border-white/[0.08]"
+              className="text-sm font-semibold text-[#f4f4f5] pt-3 pb-1.5 border-b border-white/[0.08]"
             >
               {renderInlineMarkdown(line.slice(3))}
-            </h3>
+            </h4>
           );
         }
         if (line.startsWith('# ')) {
           return (
-            <h2 key={idx} className="text-base font-semibold text-[#F5F5F7] pt-2">
+            <h3 key={idx} className="text-base font-semibold text-[#f4f4f5] pt-2">
               {renderInlineMarkdown(line.slice(2))}
-            </h2>
+            </h3>
           );
         }
         if (line.startsWith('- ') || line.startsWith('* ')) {
           return (
-            <div key={idx} className="flex items-start gap-2 pl-2">
-              <span className="text-[#0A84FF] mt-1.5 w-1.5 h-1.5 rounded-full bg-[#0A84FF] shrink-0" />
+            <div key={idx} className="flex items-start gap-2.5 pl-1">
+              <span
+                aria-hidden="true"
+                className="mt-2 w-1.5 h-1.5 rounded-full bg-[#93c5fd] shrink-0"
+              />
               <span>{renderInlineMarkdown(line.slice(2))}</span>
             </div>
           );
@@ -102,8 +109,8 @@ function MarkdownDisplay({ markdown }: { markdown: string }) {
           const match = /^(\d+)\.\s+(.*)$/.exec(line);
           if (match) {
             return (
-              <div key={idx} className="flex items-start gap-2 pl-2">
-                <span className="font-mono text-xs text-[#0A84FF] shrink-0 mt-0.5">
+              <div key={idx} className="flex items-start gap-2 pl-1">
+                <span className="font-mono tabular-nums text-xs text-[#93c5fd] shrink-0 mt-0.5">
                   {match[1]}.
                 </span>
                 <span>{renderInlineMarkdown(match[2])}</span>
@@ -141,54 +148,48 @@ export function BriefingsClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#F5F5F7]">
-            AI Diagnostic Briefings
-          </h1>
-          <p className="text-xs text-[#8E8E93] mt-0.5">
-            Objective 7-day vs. 30-day physiological telemetry audits, Z-score strain alerts, and protocol recommendations generated by Gemini.
-          </p>
-        </div>
+      <SectionHeader
+        as="h1"
+        title="AI Diagnostic Briefings"
+        subtitle="Objective 7-day vs. 30-day physiological telemetry audits, Z-score strain alerts, and protocol recommendations."
+        actions={
+          <button
+            type="button"
+            onClick={handleGenerate}
+            disabled={isPending}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#93c5fd] text-[#09090b] text-xs font-semibold hover:bg-[#bfdbfe] disabled:opacity-60 transition-colors duration-150 cursor-pointer"
+          >
+            {isPending ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.75} aria-hidden="true" />
+                <span>Analysing Telemetry…</span>
+              </>
+            ) : (
+              <>
+                <FileText className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>Generate Diagnostic Briefing</span>
+              </>
+            )}
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={handleGenerate}
-          disabled={isPending}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#0A84FF] text-white text-xs font-medium hover:bg-[#0A84FF]/90 disabled:opacity-60 transition-colors cursor-pointer"
-        >
-          {isPending ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Analysing Telemetry…
-            </>
-          ) : (
-            <>
-              <Sparkles className="w-3.5 h-3.5" />
-              Generate Diagnostic Briefing
-            </>
-          )}
-        </button>
+      <div aria-live="polite">
+        {errorMsg && (
+          <Surface variant="rose" padding="sm" className="text-xs text-rose-300">
+            {errorMsg}
+          </Surface>
+        )}
       </div>
 
-      {errorMsg && (
-        <div className="rounded-xl bg-[#FF453A]/10 border border-[#FF453A]/40 p-4 text-xs text-[#FF453A]">
-          {errorMsg}
-        </div>
-      )}
-
       {initialBriefings.length === 0 ? (
-        <div className="rounded-xl bg-[#141416] border border-white/[0.08] p-10 text-center">
-          <Sparkles className="w-8 h-8 text-[#0A84FF] mx-auto mb-3" />
-          <h2 className="text-sm font-semibold text-[#F5F5F7]">
-            No Diagnostic Briefings Generated Yet
-          </h2>
-          <p className="text-xs text-[#8E8E93] mt-1 max-w-md mx-auto">
-            Click &ldquo;Generate Diagnostic Briefing&rdquo; above (or trigger `POST /api/analytics/briefing`) once biometric data is synced to receive an objective clinical protocol review.
-          </p>
-        </div>
+        <EmptyState
+          icon={<FileText className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />}
+          title="No Diagnostic Briefings Generated Yet"
+          description="Select “Generate Diagnostic Briefing” above once biometric data is synced to receive an objective clinical protocol review."
+        />
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {initialBriefings.map((b, idx) => {
             const snapshotOpen = Boolean(openSnapshots[b.id]);
             const snap = b.metricsSnapshot as {
@@ -204,87 +205,95 @@ export function BriefingsClient({
             };
 
             return (
-              <article
+              <Surface
                 key={b.id}
-                className={cn(
-                  'rounded-xl bg-[#141416] border p-5 space-y-4',
-                  idx === 0 ? 'border-[#0A84FF]/35' : 'border-white/[0.08]',
-                )}
+                variant={idx === 0 ? 'ice' : 'primary'}
+                padding="md"
+                className="space-y-4"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-mono tabular-nums px-2 py-0.5 rounded bg-[#0A84FF]/15 text-[#0A84FF]">
-                      #{b.id}
+                <article>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <StatusBadge tone="ice" showIcon={false}>
+                        #{b.id}
+                      </StatusBadge>
+                      <h2 className="text-sm font-semibold text-[#f4f4f5] font-mono tabular-nums">
+                        {b.periodStart} → {b.periodEnd}
+                      </h2>
+                      {snap?.anomalyReport?.strainAlert && (
+                        <StatusBadge tone="rose">Strain Alert Active</StatusBadge>
+                      )}
+                    </div>
+                    <span className="text-xs font-mono tabular-nums text-[#71717a]">
+                      Generated {b.createdAt.slice(0, 16).replace('T', ' ')} UTC
                     </span>
-                    <span className="text-sm font-semibold text-[#F5F5F7] font-mono tabular-nums">
-                      {b.periodStart} → {b.periodEnd}
-                    </span>
-                    {snap?.anomalyReport?.strainAlert && (
-                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#FF453A]/15 text-[#FF453A]">
-                        Strain Alert Active
-                      </span>
+                  </div>
+
+                  <div className="pt-4">
+                    <MarkdownDisplay markdown={b.summaryMarkdown} />
+                  </div>
+
+                  <div className="pt-3 mt-4 border-t border-white/[0.08]">
+                    <button
+                      type="button"
+                      aria-expanded={snapshotOpen}
+                      aria-controls={`briefing-snapshot-${b.id}`}
+                      onClick={() =>
+                        setOpenSnapshots((prev) => ({
+                          ...prev,
+                          [b.id]: !prev[b.id],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1.5 text-xs font-mono text-[#a1a1aa] hover:text-[#f4f4f5] transition-colors duration-150 cursor-pointer"
+                    >
+                      {snapshotOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      )}
+                      <span>Inspect 7d vs. 30d Telemetry Snapshot</span>
+                    </button>
+
+                    {snapshotOpen && Array.isArray(snap?.baselineComparison) && (
+                      <div
+                        id={`briefing-snapshot-${b.id}`}
+                        className="mt-3 overflow-x-auto rounded-lg border border-white/[0.08] bg-[#0d0e10]"
+                      >
+                        <table className="w-full text-left text-[11px] font-mono tabular-nums">
+                          <thead>
+                            <tr className="border-b border-white/[0.08] text-[#71717a] uppercase tracking-wider">
+                              <th className="py-2 px-3 font-medium">Metric</th>
+                              <th className="py-2 px-3 font-medium">7d Mean</th>
+                              <th className="py-2 px-3 font-medium">30d Baseline</th>
+                              <th className="py-2 px-3 font-medium">Delta</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/[0.06]">
+                            {snap.baselineComparison.map((row) => (
+                              <tr key={row.key} className="hover:bg-[#16181c]">
+                                <td className="py-2 px-3 text-[#f4f4f5] font-sans font-medium">
+                                  {row.label}
+                                </td>
+                                <td className="py-2 px-3 text-[#f4f4f5]">
+                                  {row.mean7d !== null ? `${row.mean7d} ${row.unit}` : '—'}
+                                </td>
+                                <td className="py-2 px-3 text-[#a1a1aa]">
+                                  {row.mean30d !== null ? `${row.mean30d} ${row.unit}` : '—'}
+                                </td>
+                                <td className="py-2 px-3 text-[#93c5fd]">
+                                  {row.delta7dVs30d !== null
+                                    ? `${row.delta7dVs30d >= 0 ? '+' : '−'}${Math.abs(row.delta7dVs30d)}`
+                                    : '—'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     )}
                   </div>
-                  <span className="text-xs font-mono tabular-nums text-[#8E8E93]">
-                    Generated {b.createdAt.slice(0, 16).replace('T', ' ')} UTC
-                  </span>
-                </div>
-
-                <MarkdownDisplay markdown={b.summaryMarkdown} />
-
-                <div className="pt-2 border-t border-white/[0.08]">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenSnapshots((prev) => ({
-                        ...prev,
-                        [b.id]: !prev[b.id],
-                      }))
-                    }
-                    className="inline-flex items-center gap-1.5 text-xs font-mono text-[#8E8E93] hover:text-[#F5F5F7]"
-                  >
-                    {snapshotOpen ? (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    )}
-                    Inspect 7d vs. 30d Telemetry Snapshot
-                  </button>
-
-                  {snapshotOpen && Array.isArray(snap?.baselineComparison) && (
-                    <div className="mt-3 overflow-x-auto rounded-lg border border-white/[0.08] bg-[#0A0A0A]">
-                      <table className="w-full text-left text-[11px] font-mono tabular-nums">
-                        <thead>
-                          <tr className="border-b border-white/[0.08] text-[#8E8E93]">
-                            <th className="py-2 px-3">Metric</th>
-                            <th className="py-2 px-3">7d Mean</th>
-                            <th className="py-2 px-3">30d Baseline</th>
-                            <th className="py-2 px-3">Delta</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/[0.06]">
-                          {snap.baselineComparison.map((row) => (
-                            <tr key={row.key}>
-                              <td className="py-1.5 px-3 text-[#F5F5F7]">{row.label}</td>
-                              <td className="py-1.5 px-3 text-[#F5F5F7]">
-                                {row.mean7d !== null ? `${row.mean7d} ${row.unit}` : '—'}
-                              </td>
-                              <td className="py-1.5 px-3 text-[#8E8E93]">
-                                {row.mean30d !== null ? `${row.mean30d} ${row.unit}` : '—'}
-                              </td>
-                              <td className="py-1.5 px-3 text-[#0A84FF]">
-                                {row.delta7dVs30d !== null
-                                  ? `${row.delta7dVs30d >= 0 ? '+' : ''}${row.delta7dVs30d}`
-                                  : '—'}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              </article>
+                </article>
+              </Surface>
             );
           })}
         </div>

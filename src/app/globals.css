@@ -1,18 +1,29 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #0A0A0A;
-  --bg-card: #141416;
-  --bg-elevated: #1C1C1E;
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --text-primary: #F5F5F7;
-  --text-muted: #8E8E93;
-  --accent-blue: #0A84FF;
-  --status-optimal: #30D158;
-  --status-warning: #FF9F0A;
-  --status-alert: #FF453A;
-  --font-sans-stack: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
-  --font-mono-stack: ui-monospace, "SF Mono", "JetBrains Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --bg-canvas: #0a0a0a;
+  --bg-rail: #0c0d0f;
+  --bg-surface: #111214;
+  --bg-nested: #16181c;
+  --bg-hover: #1c1f24;
+
+  --border-default: rgba(255, 255, 255, 0.08);
+  --border-hover: rgba(255, 255, 255, 0.14);
+  --border-active: rgba(147, 197, 253, 0.35);
+  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+
+  --accent-ice: #93c5fd;
+  --accent-cobalt: #60a5fa;
+  --status-emerald: #34d399;
+  --status-amber: #e5a93b;
+  --status-rose: #fb7185;
+
+  --font-sans-stack: var(--font-inter), -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-mono-stack: var(--font-jetbrains-mono), ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @theme inline {
@@ -20,11 +31,59 @@
   --font-mono: var(--font-mono-stack);
 }
 
+html {
+  color-scheme: dark;
+  background-color: var(--bg-canvas);
+  scroll-padding-top: 4.5rem;
+  scroll-padding-bottom: 5.5rem;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans-stack);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Interactive touch & focus hygiene */
+button,
+a,
+input,
+select,
+textarea,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid rgba(147, 197, 253, 0.8);
+  outline-offset: 2px;
+}
+
+/* Native select dark-mode consistency across OSes */
+select,
+select option,
+select optgroup {
+  background-color: var(--bg-nested);
+  color: var(--text-primary);
+}
+
+h1,
+h2,
+h3,
+h4,
+[id] {
+  scroll-margin-top: 4.75rem;
 }
 
 .tabular-nums {
@@ -36,4 +95,35 @@ body {
   font-family: var(--font-mono-stack);
   font-variant-numeric: tabular-nums slashed-zero;
   font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+.surface-primary {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--specular-top);
+}
+
+.surface-nested {
+  background-color: var(--bg-nested);
+  border: 1px solid var(--border-default);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
