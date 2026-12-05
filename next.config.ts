@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['ws', '@neondatabase/serverless'],
+  serverExternalPackages: ['pg'],
 };
 
 export default nextConfig;
