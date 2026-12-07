@@ -87,6 +87,65 @@ function parseReadingPages(title: string): number {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+function calendarTextColor(calendar?: string): string {
+  const cal = (calendar ?? '').trim().toLowerCase();
+  if (cal === 'main') return 'text-red-400';
+  if (cal === 'uni') return 'text-purple-400';
+  return 'text-[#f4f4f5]';
+}
+
+function reminderListBadgeColor(list?: string): string {
+  const key = (list ?? '').trim().toLowerCase().replace(/\.+$/, '');
+  switch (key) {
+    case 'household':
+    case 'packing':
+      return 'text-yellow-300 border-yellow-300/30';
+    case 'health':
+      return 'text-zinc-400 border-zinc-500/30';
+    case 'finances':
+      return 'text-emerald-400 border-emerald-400/30';
+    case 'work':
+    case 'exams':
+    case 'sqe prep':
+      return 'text-red-400 border-red-400/30';
+    case 'tech & automation':
+    case 'tech & automations':
+      return 'text-sky-400 border-sky-400/30';
+    case 'shopping':
+    case 'duglj':
+      return 'text-blue-500 border-blue-500/35';
+    case 'uni misc':
+      return 'text-purple-400 border-purple-400/30';
+    default:
+      return 'text-[#a1a1aa] border-white/[0.08]';
+  }
+}
+
+function formatReminderDue(dueDate?: string | null): string | null {
+  if (!dueDate) return null;
+  const parsed = new Date(dueDate);
+  if (Number.isNaN(parsed.getTime())) return dueDate.slice(5, 10);
+
+  const datePart = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    month: '2-digit',
+    day: '2-digit',
+  })
+    .format(parsed)
+    .split('/')
+    .reverse()
+    .join('-');
+
+  const timePart = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(parsed);
+
+  return timePart === '00:00' ? datePart : `${datePart} ${timePart}`;
+}
+
 const VIEW_TABS = [
   { id: 'morning', label: 'Morning', icon: Sun },
   { id: 'evening', label: 'Evening', icon: Moon },
@@ -516,7 +575,9 @@ export function TodayBriefingClient({
                   className="flex items-center justify-between gap-3 rounded-lg bg-[#16181c] border border-white/[0.06] px-3 py-2 text-xs min-w-0"
                 >
                   <div className="min-w-0">
-                    <div className="font-medium text-[#f4f4f5] truncate">{ev.summary}</div>
+                    <div className={cn('font-medium truncate', calendarTextColor(ev.calendar))}>
+                      {ev.summary}
+                    </div>
                     {ev.location && (
                       <div className="text-[11px] text-[#71717a] truncate mt-0.5">{ev.location}</div>
                     )}
@@ -586,7 +647,12 @@ export function TodayBriefingClient({
                   >
                     <div className="min-w-0 flex items-center gap-2">
                       <span className="text-[#f4f4f5] font-medium truncate">{r.title}</span>
-                      <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#111214] border border-white/[0.08] text-[#a1a1aa]">
+                      <span
+                        className={cn(
+                          'shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#111214] border',
+                          reminderListBadgeColor(r.list),
+                        )}
+                      >
                         {r.list}
                       </span>
                     </div>
@@ -605,7 +671,7 @@ export function TodayBriefingClient({
                       )}
                       {r.dueDate && (
                         <span className="text-[11px] font-mono tabular-nums text-[#71717a]">
-                          {r.dueDate.slice(5, 10)}
+                          {formatReminderDue(r.dueDate)}
                         </span>
                       )}
                     </div>
