@@ -90,6 +90,7 @@ export interface HubSnapshot {
   oura: {
     readiness: number | null;
     sleep: number | null;
+    activityScore: number | null;
     steps: number | null;
     stress: string;
     stressHighMins: number | null;
@@ -436,6 +437,7 @@ export async function getHubSnapshot(options?: {
   // Oura summary + 7-day history
   const latestReadiness = readinessRows[0]?.score ?? null;
   const latestSleepScore = dailySleepRows[0]?.score ?? null;
+  const latestActivityScore = activityRows[0]?.score ?? null;
   const latestSteps = activityRows[0]?.steps ?? null;
   const latestStressRow = stressRows[0];
   const stressHighMins =
@@ -649,6 +651,7 @@ export async function getHubSnapshot(options?: {
     oura: {
       readiness: latestReadiness,
       sleep: latestSleepScore,
+      activityScore: latestActivityScore,
       steps: latestSteps,
       stress: stressLabel,
       stressHighMins,
