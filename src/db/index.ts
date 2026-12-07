@@ -46,7 +46,7 @@ function createDb(cfCtx?: CloudflareContextLike): NodePgDatabase<typeof schema> 
       ? globalThis.__henryBioOsPool
       : new Pool({
           connectionString,
-          max: isWorkersRuntime ? (usingHyperdrive ? 3 : 1) : 10,
+          max: isWorkersRuntime ? (usingHyperdrive ? 3 : 1) : 5,
           idleTimeoutMillis: isWorkersRuntime ? 100 : 10000,
           connectionTimeoutMillis: 5000,
           ...(isLocal || usingHyperdrive ? {} : { ssl: { rejectUnauthorized: false } }),
