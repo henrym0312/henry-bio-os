@@ -242,7 +242,7 @@ export function AppShell({
                 translate="no"
                 className="text-[10px] font-mono text-[#71717a] mt-1 leading-none truncate"
               >
-                henry-bio-os.workers.dev
+                henry-bio-os.run.app
               </p>
             </div>
           </Link>

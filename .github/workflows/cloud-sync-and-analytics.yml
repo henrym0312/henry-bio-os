@@ -19,7 +19,7 @@ jobs:
     steps:
       - name: Trigger HenryBioOS Cloud External Sync & Alerts
         env:
-          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://henry-bio-os.henry-bio-os.workers.dev' }}
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://henry-bio-os-616955841985.us-central1.run.app' }}
           API_SECRET: ${{ secrets.API_SECRET }}
         run: |
           if [ -z "$API_SECRET" ]; then
@@ -32,7 +32,7 @@ jobs:
       - name: Report failure to HenryBioOS error log
         if: failure()
         env:
-          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://henry-bio-os.henry-bio-os.workers.dev' }}
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://henry-bio-os-616955841985.us-central1.run.app' }}
           API_SECRET: ${{ secrets.API_SECRET }}
         run: |
           if [ -z "$API_SECRET" ]; then exit 0; fi
@@ -74,7 +74,7 @@ jobs:
       - name: Trigger Sunday AI Diagnostic Briefing (Sundays only)
         if: steps.analytics.outcome == 'success' || true
         env:
-          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://henry-bio-os.henry-bio-os.workers.dev' }}
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://henry-bio-os-616955841985.us-central1.run.app' }}
           API_SECRET: ${{ secrets.API_SECRET }}
         run: |
           if [ "$(date -u +%u)" = "7" ] && [ -n "$API_SECRET" ]; then
@@ -85,7 +85,7 @@ jobs:
       - name: Report failure to HenryBioOS error log
         if: failure()
         env:
-          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://henry-bio-os.henry-bio-os.workers.dev' }}
+          APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://henry-bio-os-616955841985.us-central1.run.app' }}
           API_SECRET: ${{ secrets.API_SECRET }}
         run: |
           if [ -z "$API_SECRET" ]; then exit 0; fi
