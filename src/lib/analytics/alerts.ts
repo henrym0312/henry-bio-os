@@ -1,4 +1,5 @@
 import { desc, eq, gte } from 'drizzle-orm';
+import { getAppUrl } from '@/lib/env';
 import { getDb } from '@/db';
 import {
   alertCooldowns,
@@ -143,6 +144,7 @@ async function collectActiveAlerts(now: Date, nowMs: number): Promise<{
   sleepPlan: NightlySleepPlan;
 }> {
   const db = getDb();
+  const baseUrl = getAppUrl();
   const todayLondonDay = toLondonDay(now);
 
   const [matrix, latestBatteryRows, failedSyncRows, todayCheckInRows] = await Promise.all([
@@ -183,7 +185,7 @@ async function collectActiveAlerts(now: Date, nowMs: number): Promise<{
       title: 'Strain Alert',
       message: details || 'Multiple 30d markers elevated.',
       severity: 'critical',
-      url: 'https://bio.henrymilner.uk',
+      url: baseUrl,
     });
   } else if (typeof readiness === 'number' && readiness < 70) {
     alerts.push({
@@ -191,7 +193,7 @@ async function collectActiveAlerts(now: Date, nowMs: number): Promise<{
       title: 'Low Readiness',
       message: `Readiness ${Math.round(readiness)} pts. Prioritise recovery.`,
       severity: 'warning',
-      url: 'https://bio.henrymilner.uk',
+      url: baseUrl,
     });
   }
 
@@ -204,7 +206,7 @@ async function collectActiveAlerts(now: Date, nowMs: number): Promise<{
       title: 'Short Sleep',
       message: `Slept ${totalSleepHours}h (<6.5h).`,
       severity: 'warning',
-      url: 'https://bio.henrymilner.uk/sleep',
+      url: `${baseUrl}/sleep`,
     });
   } else if (typeof deepSleepMin === 'number' && deepSleepMin < 60) {
     alerts.push({
@@ -212,7 +214,7 @@ async function collectActiveAlerts(now: Date, nowMs: number): Promise<{
       title: 'Low Deep Sleep',
       message: `Deep sleep ${Math.round(deepSleepMin)} min (<60 min).`,
       severity: 'warning',
-      url: 'https://bio.henrymilner.uk/sleep',
+      url: `${baseUrl}/sleep`,
     });
   }
 
@@ -228,7 +230,7 @@ async function collectActiveAlerts(now: Date, nowMs: number): Promise<{
       title: 'Ring Battery Low',
       message: `Battery at ${latestBattery.level}%. Charge before bed.`,
       severity: latestBattery.level <= 10 ? 'critical' : 'warning',
-      url: 'https://bio.henrymilner.uk/settings',
+      url: `${baseUrl}/settings`,
     });
   }
 
@@ -241,7 +243,7 @@ async function collectActiveAlerts(now: Date, nowMs: number): Promise<{
       title: 'Sync Error',
       message: `${sample.source} (${sample.dataType}): HTTP ${sample.statusCode}.`,
       severity: 'critical',
-      url: 'https://bio.henrymilner.uk/settings',
+      url: `${baseUrl}/settings`,
     });
   }
 
@@ -256,7 +258,7 @@ async function collectActiveAlerts(now: Date, nowMs: number): Promise<{
       title: `Bed at ${sleepPlan.targetBedtime} (3h)`,
       message: `Target ${sleepPlan.recommendedSleepFormatted} (min ${formatMinutesAsHm(sleepPlan.minimumOkayMin)}) for ${sleepPlan.wakeTime} wake.`,
       severity: 'warning',
-      url: 'https://bio.henrymilner.uk/sleep',
+      url: `${baseUrl}/sleep`,
     });
   }
 
@@ -266,7 +268,7 @@ async function collectActiveAlerts(now: Date, nowMs: number): Promise<{
       title: 'Daily Check-In',
       message: "Log today's energy, focus, mood, and social score (10s).",
       severity: 'warning',
-      url: 'https://bio.henrymilner.uk/log',
+      url: `${baseUrl}/log`,
     });
   }
 
@@ -342,6 +344,7 @@ export async function evaluateAlerts(): Promise<AlertEvaluationResult> {
   const now = new Date();
   const nowMs = now.getTime();
   const db = getDb();
+  const baseUrl = getAppUrl();
   const { targetDay, alerts } = await collectActiveAlerts(now, nowMs);
 
   const topic = process.env.NTFY_TOPIC?.trim();

@@ -13,7 +13,7 @@ const envSchema = z.object({
   NEXT_PUBLIC_APP_URL: z
     .string()
     .url('NEXT_PUBLIC_APP_URL must be a valid URL')
-    .default('https://bio.henrymilner.uk'),
+    .default('https://henry-bio-os.henry-bio-os.workers.dev'),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -31,7 +31,7 @@ export function getEnv(): AppEnv {
     OURA_WEBHOOK_VERIFICATION_TOKEN: process.env.OURA_WEBHOOK_VERIFICATION_TOKEN,
     API_SECRET: process.env.API_SECRET,
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
-    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL ?? 'https://bio.henrymilner.uk',
+    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL ?? 'https://henry-bio-os.henry-bio-os.workers.dev',
   });
 
   if (!parsed.success) {
@@ -48,7 +48,7 @@ export function getEnv(): AppEnv {
  * Returns the configured application base URL without a trailing slash.
  */
 export function getAppUrl(): string {
-  const raw = process.env.NEXT_PUBLIC_APP_URL ?? 'https://bio.henrymilner.uk';
+  const raw = process.env.NEXT_PUBLIC_APP_URL ?? 'https://henry-bio-os.henry-bio-os.workers.dev';
   return raw.replace(/\/+$/, '');
 }
 

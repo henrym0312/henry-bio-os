@@ -79,6 +79,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/briefings', label: 'AI Briefings', shortLabel: 'Briefings', icon: FileText },
       { href: '/archive', label: 'Archive & Raw Repo', shortLabel: 'Archive', icon: Database },
+      { href: '/status', label: 'Data Status', shortLabel: 'Status', icon: Radio },
       { href: '/errors', label: 'System Errors', shortLabel: 'Errors', icon: AlertTriangle },
       {
         href: '/settings',
@@ -241,7 +242,7 @@ export function AppShell({
                 translate="no"
                 className="text-[10px] font-mono text-[#71717a] mt-1 leading-none truncate"
               >
-                bio.henrymilner.uk
+                henry-bio-os.workers.dev
               </p>
             </div>
           </Link>

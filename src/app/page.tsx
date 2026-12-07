@@ -115,7 +115,7 @@ export default async function CommandOverviewPage() {
             {activeAlerts.map((a) => (
               <Link
                 key={a.id}
-                href={a.url.replace('https://bio.henrymilner.uk', '') || '/'}
+                href={a.url.replace(/^https?:\/\/[^/]+/, '') || '/'}
                 className={cn(
                   'rounded-lg p-3 border bg-[#16181c] hover:bg-[#1c1f24] transition-colors duration-150 block',
                   a.severity === 'critical'

@@ -62,7 +62,7 @@ export const ERROR_SOURCE_MAP: Record<string, ErrorSourceSpec> = {
   },
   'ios-shortcut': {
     localPath: 'iPhone Apple Shortcuts ("Log System Error" + caller shortcut)',
-    verifyCmd: 'Test shortcut run on iPhone and verify via GET https://bio.henrymilner.uk/api/errors/open',
+    verifyCmd: 'Test shortcut run on iPhone and verify via GET https://henry-bio-os.henry-bio-os.workers.dev/api/errors/open',
   },
 };
 
