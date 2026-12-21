@@ -18,6 +18,7 @@ import {
   ouraDailyStress,
   ouraRingBatteryLevel,
   ouraSleep,
+  ouraSleepTime,
   remindersLiveSnapshot,
   stDailySummary,
   vitaminStock,
@@ -93,8 +94,47 @@ export interface HubSnapshot {
     activityScore: number | null;
     steps: number | null;
     stress: string;
+    stressDay: string | null;
+    stressTodayMins: number | null;
     stressHighMins: number | null;
     recoveryHighMins: number | null;
+    weeklyStress: {
+      weekStart: string;
+      weekEnd: string;
+      daysElapsed: number;
+      thisWeekMins: number;
+      thisWeekDaysWithData: number;
+      lastWeekPaceStart: string;
+      lastWeekPaceEnd: string;
+      lastWeekPaceMins: number;
+      lastWeekPaceDaysWithData: number;
+      deltaMins: number | null;
+      dailySeries: Array<{
+        day: string;
+        weekdayIndex: number;
+        label: string;
+        mins: number | null;
+      }>;
+      lastWeekSeries: Array<{
+        day: string;
+        weekdayIndex: number;
+        label: string;
+        mins: number | null;
+      }>;
+    };
+    weeklySleep: {
+      weekStart: string;
+      avgHours: number | null;
+      avgMins: number | null;
+      nightsCount: number;
+      lastWeekAvgHours: number | null;
+    };
+    optimalBedtimeWindow: {
+      startHm: string;
+      endHm: string;
+      recommendation: string | null;
+      day: string;
+    } | null;
     battery: number | null;
     batteryCharging: boolean;
     sleepHours: number | null;
@@ -135,6 +175,27 @@ export interface HubSnapshot {
     currentCaffeineMg: number;
     bedtimeCaffeineMg: number;
     bedtimeSerumNgMl: number;
+  };
+  caffeine: {
+    todayCount: number;
+    todayTotalMg: number;
+    logsToday: Array<{
+      id: string;
+      takenAt: string;
+      mg: number;
+      source: string;
+      notes: string | null;
+    }>;
+  };
+  awake: {
+    likelyAwake: boolean;
+    wakeAt: string | null;
+    signals: {
+      ouraWakeToday: boolean;
+      medsLoggedToday: boolean;
+      amPillsToday: boolean;
+      screenTimeToday: boolean;
+    };
   };
   vitamins: {
     amTaken: boolean;
@@ -264,6 +325,24 @@ function subtractMinutesHm(hm: string, minutesBack: number): string {
   return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
 }
 
+function addDaysIso(dayStr: string, deltaDays: number): string {
+  const [y, m, d] = dayStr.split('-').map((n) => Number.parseInt(n, 10));
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+function getIsoWeekdayIndex(dayStr: string): number {
+  const [y, m, d] = dayStr.split('-').map((n) => Number.parseInt(n, 10));
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun..6=Sat
+  return (dow + 6) % 7; // 0=Mon..6=Sun
+}
+
+function offsetSecondsToHm(offsetSec: number): string {
+  const totalMins = Math.round(offsetSec / 60);
+  const wrapped = ((totalMins % 1440) + 1440) % 1440;
+  return `${String(Math.floor(wrapped / 60)).padStart(2, '0')}:${String(wrapped % 60).padStart(2, '0')}`;
+}
+
 export async function getHubSnapshot(options?: {
   fuelLat?: number;
   fuelLon?: number;
@@ -274,6 +353,11 @@ export async function getHubSnapshot(options?: {
   const todayStr = toLondonDay(now);
   const sevenDaysAgoStr = toLondonDay(new Date(now.getTime() - 7 * 86_400_000));
   const sixDaysAgoStr = toLondonDay(new Date(now.getTime() - 6 * 86_400_000));
+  const todayDow = getIsoWeekdayIndex(todayStr); // 0=Mon..6=Sun
+  const thisWeekMonStr = addDaysIso(todayStr, -todayDow);
+  const lastWeekMonStr = addDaysIso(thisWeekMonStr, -7);
+  const lastWeekSameDayStr = addDaysIso(todayStr, -7);
+  const weekQueryStartStr = lastWeekMonStr < sevenDaysAgoStr ? lastWeekMonStr : sevenDaysAgoStr;
   const threeDaysAgo = new Date(now.getTime() - 72 * 3_600_000);
   const thirtySixHoursAgo = new Date(now.getTime() - 36 * 3_600_000);
   const monthPrefix = todayStr.slice(0, 7);
@@ -292,6 +376,7 @@ export async function getHubSnapshot(options?: {
     readinessRows,
     dailySleepRows,
     sleepPeriodRows,
+    sleepTimeRows,
     activityRows,
     stressRows,
     ringBatRows,
@@ -323,8 +408,13 @@ export async function getHubSnapshot(options?: {
     db
       .select()
       .from(ouraSleep)
-      .where(gte(ouraSleep.day, sevenDaysAgoStr))
+      .where(gte(ouraSleep.day, weekQueryStartStr))
       .orderBy(desc(ouraSleep.day)),
+    db
+      .select()
+      .from(ouraSleepTime)
+      .orderBy(desc(ouraSleepTime.day))
+      .limit(1),
     db
       .select()
       .from(ouraDailyActivity)
@@ -333,7 +423,7 @@ export async function getHubSnapshot(options?: {
     db
       .select()
       .from(ouraDailyStress)
-      .where(gte(ouraDailyStress.day, sevenDaysAgoStr))
+      .where(gte(ouraDailyStress.day, weekQueryStartStr))
       .orderBy(desc(ouraDailyStress.day)),
     db
       .select()
@@ -440,6 +530,15 @@ export async function getHubSnapshot(options?: {
   const latestActivityScore = activityRows[0]?.score ?? null;
   const latestSteps = activityRows[0]?.steps ?? null;
   const latestStressRow = stressRows[0];
+  const stressByDay = new Map<string, (typeof stressRows)[number]>();
+  for (const row of stressRows) {
+    if (!stressByDay.has(row.day)) {
+      stressByDay.set(row.day, row);
+    }
+  }
+  const todayStressRow = stressByDay.get(todayStr) ?? null;
+  const stressTodayMins =
+    todayStressRow?.stressHigh != null ? Math.round(todayStressRow.stressHigh / 60) : null;
   const stressHighMins =
     latestStressRow?.stressHigh != null ? Math.round(latestStressRow.stressHigh / 60) : null;
   const recoveryHighMins =
@@ -448,11 +547,113 @@ export async function getHubSnapshot(options?: {
     latestStressRow?.daySummary ??
     (stressHighMins !== null ? `${stressHighMins}m high` : '--');
 
+  let thisWeekStressMins = 0;
+  let thisWeekStressDays = 0;
+  let lastWeekPaceStressMins = 0;
+  let lastWeekPaceStressDays = 0;
+  for (const [day, row] of stressByDay.entries()) {
+    if (row.stressHigh == null) continue;
+    const mins = Math.round(row.stressHigh / 60);
+    if (day >= thisWeekMonStr && day <= todayStr) {
+      thisWeekStressMins += mins;
+      thisWeekStressDays += 1;
+    } else if (day >= lastWeekMonStr && day <= lastWeekSameDayStr) {
+      lastWeekPaceStressMins += mins;
+      lastWeekPaceStressDays += 1;
+    }
+  }
+  const weekdayInitials = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const dailySeries: HubSnapshot['oura']['weeklyStress']['dailySeries'] = [];
+  const lastWeekSeries: HubSnapshot['oura']['weeklyStress']['lastWeekSeries'] = [];
+  for (let i = 0; i < 7; i++) {
+    const thisDay = addDaysIso(thisWeekMonStr, i);
+    const prevDay = addDaysIso(lastWeekMonStr, i);
+    const thisRow = thisDay <= todayStr ? stressByDay.get(thisDay) : undefined;
+    const prevRow = stressByDay.get(prevDay);
+    dailySeries.push({
+      day: thisDay,
+      weekdayIndex: i,
+      label: weekdayInitials[i],
+      mins: thisRow?.stressHigh != null ? Math.round(thisRow.stressHigh / 60) : null,
+    });
+    lastWeekSeries.push({
+      day: prevDay,
+      weekdayIndex: i,
+      label: weekdayInitials[i],
+      mins: prevRow?.stressHigh != null ? Math.round(prevRow.stressHigh / 60) : null,
+    });
+  }
+
+  const weeklyStress = {
+    weekStart: thisWeekMonStr,
+    weekEnd: todayStr,
+    daysElapsed: todayDow + 1,
+    thisWeekMins: thisWeekStressMins,
+    thisWeekDaysWithData: thisWeekStressDays,
+    lastWeekPaceStart: lastWeekMonStr,
+    lastWeekPaceEnd: lastWeekSameDayStr,
+    lastWeekPaceMins: lastWeekPaceStressMins,
+    lastWeekPaceDaysWithData: lastWeekPaceStressDays,
+    deltaMins:
+      lastWeekPaceStressDays > 0 ? thisWeekStressMins - lastWeekPaceStressMins : null,
+    dailySeries,
+    lastWeekSeries,
+  };
+
   const primarySleeps = sleepPeriodRows.filter((s) => s.type === 'long_sleep' || s.period === 0);
   const latestSleepPeriod = primarySleeps[0] ?? sleepPeriodRows[0];
   const sleepHours =
     latestSleepPeriod?.totalSleepDuration != null
       ? Math.round((latestSleepPeriod.totalSleepDuration / 3600) * 10) / 10
+      : null;
+
+  // Weekly sleep average (Monday through today, primary sleep per day)
+  const primarySleepDurByDay = new Map<string, number>();
+  for (const sp of primarySleeps) {
+    if (sp.totalSleepDuration == null || sp.totalSleepDuration <= 0) continue;
+    const prev = primarySleepDurByDay.get(sp.day) ?? 0;
+    if (sp.totalSleepDuration > prev) {
+      primarySleepDurByDay.set(sp.day, sp.totalSleepDuration);
+    }
+  }
+  const thisWeekSleepSecs: number[] = [];
+  const lastWeekSleepSecs: number[] = [];
+  for (const [day, durSec] of primarySleepDurByDay.entries()) {
+    if (day >= thisWeekMonStr && day <= todayStr) {
+      thisWeekSleepSecs.push(durSec);
+    } else if (day >= lastWeekMonStr && day <= lastWeekSameDayStr) {
+      lastWeekSleepSecs.push(durSec);
+    }
+  }
+  const thisWeekAvgSleepSec =
+    thisWeekSleepSecs.length > 0
+      ? thisWeekSleepSecs.reduce((sum, s) => sum + s, 0) / thisWeekSleepSecs.length
+      : null;
+  const lastWeekAvgSleepSec =
+    lastWeekSleepSecs.length > 0
+      ? lastWeekSleepSecs.reduce((sum, s) => sum + s, 0) / lastWeekSleepSecs.length
+      : null;
+  const weeklySleep = {
+    weekStart: thisWeekMonStr,
+    avgHours:
+      thisWeekAvgSleepSec != null ? Math.round((thisWeekAvgSleepSec / 3600) * 10) / 10 : null,
+    avgMins: thisWeekAvgSleepSec != null ? Math.round(thisWeekAvgSleepSec / 60) : null,
+    nightsCount: thisWeekSleepSecs.length,
+    lastWeekAvgHours:
+      lastWeekAvgSleepSec != null ? Math.round((lastWeekAvgSleepSec / 3600) * 10) / 10 : null,
+  };
+
+  const latestSleepTime = sleepTimeRows[0] ?? null;
+  const optimalBedtimeWindow =
+    latestSleepTime?.optimalBedtime &&
+    typeof latestSleepTime.optimalBedtime.start_offset === 'number' &&
+    typeof latestSleepTime.optimalBedtime.end_offset === 'number'
+      ? {
+          startHm: offsetSecondsToHm(latestSleepTime.optimalBedtime.start_offset),
+          endHm: offsetSecondsToHm(latestSleepTime.optimalBedtime.end_offset),
+          recommendation: latestSleepTime.recommendation ?? null,
+          day: latestSleepTime.day,
+        }
       : null;
 
   const historyDays = Array.from(
@@ -643,6 +844,31 @@ export async function getHubSnapshot(options?: {
       : undefined;
 
   const stLatest = stRows[0];
+  const todayCaffeineRows = caffeineRows.filter((c) => c.day === todayStr);
+  const todayCaffeineTotalMg = todayCaffeineRows.reduce((sum, c) => sum + c.mg, 0);
+
+  const todaySleepRow =
+    primarySleeps.find((s) => s.day === todayStr) ??
+    sleepPeriodRows.find((s) => s.day === todayStr) ??
+    null;
+  const wakeAtIso = todaySleepRow?.bedtimeEnd ?? null;
+  const wakeMs = wakeAtIso ? Date.parse(wakeAtIso) : Number.NaN;
+  const ouraWakeToday = Boolean(wakeAtIso && Number.isFinite(wakeMs) && wakeMs <= now.getTime());
+  const medsLoggedToday = totalDailyMg > 0;
+  const amPillsToday = Boolean(suppToday?.amTaken);
+  const screenTimeToday = Boolean(
+    stLatest && stLatest.day === todayStr && stLatest.combinedS > 0,
+  );
+  const awake = {
+    likelyAwake: ouraWakeToday || medsLoggedToday || amPillsToday || screenTimeToday,
+    wakeAt: ouraWakeToday ? wakeAtIso : null,
+    signals: {
+      ouraWakeToday,
+      medsLoggedToday,
+      amPillsToday,
+      screenTimeToday,
+    },
+  };
 
   return {
     generatedAt: now.toISOString(),
@@ -654,8 +880,13 @@ export async function getHubSnapshot(options?: {
       activityScore: latestActivityScore,
       steps: latestSteps,
       stress: stressLabel,
+      stressDay: latestStressRow?.day ?? null,
+      stressTodayMins,
       stressHighMins,
       recoveryHighMins,
+      weeklyStress,
+      weeklySleep,
+      optimalBedtimeWindow,
       battery: ringBat?.level ?? null,
       batteryCharging: Boolean(ringBat?.charging || ringBat?.inCharger),
       sleepHours,
@@ -680,6 +911,18 @@ export async function getHubSnapshot(options?: {
       bedtimeCaffeineMg,
       bedtimeSerumNgMl: bedtimeProjectedNgMl,
     },
+    caffeine: {
+      todayCount: todayCaffeineRows.length,
+      todayTotalMg: todayCaffeineTotalMg,
+      logsToday: todayCaffeineRows.map((c) => ({
+        id: c.id,
+        takenAt: c.takenAt.toISOString(),
+        mg: c.mg,
+        source: c.source,
+        notes: c.notes ?? null,
+      })),
+    },
+    awake,
     vitamins,
     reminders: {
       items: remItems,
